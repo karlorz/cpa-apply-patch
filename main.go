@@ -312,7 +312,7 @@ func pluginRegistration() registration {
 		Metadata: pluginapi.Metadata{
 			Name:             pluginName,
 			Version:          pluginVersion,
-			Author:           "zhangziming",
+			Author:           "karlorz",
 			GitHubRepository: "https://github.com/karlorz/cpa-apply-patch",
 			ConfigFields: []pluginapi.ConfigField{
 				{Name: "enabled", Type: pluginapi.ConfigFieldTypeBoolean, Description: "总开关。关闭后停止全部改写，客户端将退回命令行改文件（插件仍保持加载）。"},

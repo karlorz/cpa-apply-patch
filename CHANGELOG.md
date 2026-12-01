@@ -2,7 +2,7 @@
 
 ## v0.4.4-kimi.5 — 2026-12-01 (karlorz fork)
 
-Fork of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Live on cloud01 CPA `v8.1.8-2` (linux/arm64).
+Fork of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Live on cloud01 CPA `v8.1.8-2` (linux/arm64). Plugin metadata `author` / `github_repository` point at this fork so CPAMC “Open repository” opens [karlorz/cpa-apply-patch](https://github.com/karlorz/cpa-apply-patch).
 
 - **Kimi Responses custom-tool bridge** (`backend_kimi`): rewrite nested `additional_tools` / `namespace` custom tools (`apply_patch`, `exec`) to `{input:string}` functions so Kimi/DeepSeek no longer 400 `Unsupported custom tool: 'exec'`.
 - **Passthrough restore**: `response.intercept_after` / `response.intercept_stream_chunk` restore `{type: custom_tool_call, name: exec, namespace: functions}` on openai-response passthrough (CPA skips `ResponseAfterTranslator` on that hop).
