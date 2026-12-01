@@ -7,7 +7,7 @@ import (
 )
 
 func TestRewriteStandaloneDataLine(t *testing.T) {
-	names := map[string]struct{}{"apply_patch": {}}
+	names := map[string]string{"apply_patch": ""}
 	in := `data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"fc_1","type":"function_call","status":"in_progress","arguments":"","call_id":"call_1","name":"apply_patch"}}`
 	out, ok := rewriteSSEChunk([]byte(in), names)
 	if !ok {
@@ -133,6 +133,71 @@ func TestNormalizeResponseAfterStillRewritesFunctionCall(t *testing.T) {
 	body := payloadBodyFromEnvelope(t, out)
 	if !strings.Contains(string(body), "custom_tool_call") || !strings.Contains(string(body), "ctc_call_hot") {
 		t.Fatalf("expected custom_tool_call rewrite, got %s", body)
+	}
+}
+
+func TestInterceptStreamChunkRestoresNestedExec(t *testing.T) {
+	cfg := defaultPluginConfig()
+	cfg.Tools = []string{"apply_patch", "exec"}
+	currentConfig.Store(cfg)
+	orig, _ := json.Marshal(map[string]any{
+		"model": "gpt-6.1-sol",
+		"input": []any{
+			map[string]any{
+				"type": "additional_tools",
+				"tools": []any{
+					map[string]any{
+						"type": "namespace",
+						"name": "functions",
+						"tools": []any{
+							map[string]any{"type": "custom", "name": "exec", "description": "Run JS"},
+						},
+					},
+				},
+			},
+		},
+	})
+	chunk := []byte(`data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"fc_1","type":"function_call","status":"in_progress","arguments":"","call_id":"exec_2_050bedc7","name":"exec"}}`)
+	raw, err := json.Marshal(map[string]any{
+		"SourceFormat":    "openai-response",
+		"Model":           "gpt-6.1-sol",
+		"RequestedModel":  "gpt-6.1-sol",
+		"OriginalRequest": orig,
+		"Body":            chunk,
+		"ChunkIndex":      0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := interceptStreamChunk(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := payloadBodyFromEnvelope(t, out)
+	s := string(body)
+	for _, want := range []string{"custom_tool_call", "exec_2_050bedc7", `"name":"exec"`, `"namespace":"functions"`} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q in %s", want, s)
+		}
+	}
+}
+
+func TestInterceptStreamChunkSkipsHeaderInit(t *testing.T) {
+	currentConfig.Store(defaultPluginConfig())
+	raw, err := json.Marshal(map[string]any{
+		"SourceFormat": "openai-response",
+		"Body":         []byte(`data: {"type":"response.output_item.added","item":{"type":"function_call","name":"exec","call_id":"x"}}`),
+		"ChunkIndex":   -1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := interceptStreamChunk(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(payloadBodyFromEnvelope(t, out)) != 0 {
+		t.Fatal("header-init chunk must not rewrite")
 	}
 }
 

@@ -4,7 +4,10 @@
 // Backend toggles (management panel checkboxes):
 //   - backend_claude: bridge when ToFormat=claude
 //   - backend_xai:    bridge when ToFormat=codex and model is Grok/xAI
-//                     (xAI executor hard-deletes type=custom name=apply_patch)
+//     (xAI executor hard-deletes type=custom name=apply_patch)
+//   - backend_kimi:   bridge when ToFormat=openai-response and model is kimi*
+//     (Kimi Responses passthrough forwards custom exec and 400s)
+//
 // True OpenAI/codex GPT paths stay untouched.
 //
 // Request side converts custom tools to {"input": string} function tools before
@@ -72,13 +75,14 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4"
+	pluginVersion = "0.4.4-kimi.5"
 )
 
 type pluginConfig struct {
 	Enabled       bool     `yaml:"enabled"`
 	BackendClaude bool     `yaml:"backend_claude"`
 	BackendXAI    bool     `yaml:"backend_xai"`
+	BackendKimi   bool     `yaml:"backend_kimi"`
 	Models        []string `yaml:"models"`
 	Tools         []string `yaml:"tools"`
 	// DebugStreamTiming logs per-chunk normalize latency to stderr when true.
@@ -87,23 +91,25 @@ type pluginConfig struct {
 
 func defaultPluginConfig() pluginConfig {
 	return pluginConfig{
-		Enabled:       true,
-		BackendClaude: true,
-		BackendXAI:    true,
-		Models:        []string{"*"},
-		Tools:         []string{"apply_patch"},
+		Enabled:           true,
+		BackendClaude:     true,
+		BackendXAI:        true,
+		BackendKimi:       true,
+		Models:            []string{"*"},
+		Tools:             []string{"apply_patch"},
 		DebugStreamTiming: false,
 	}
 }
 
 // configOverlay lets absent boolean keys keep defaults instead of yaml false.
 type configOverlay struct {
-	Enabled       *bool    `yaml:"enabled"`
-	BackendClaude *bool    `yaml:"backend_claude"`
-	BackendXAI    *bool    `yaml:"backend_xai"`
-	Models        []string `yaml:"models"`
-	Tools         []string `yaml:"tools"`
-	DebugStreamTiming *bool `yaml:"debug_stream_timing"`
+	Enabled           *bool    `yaml:"enabled"`
+	BackendClaude     *bool    `yaml:"backend_claude"`
+	BackendXAI        *bool    `yaml:"backend_xai"`
+	BackendKimi       *bool    `yaml:"backend_kimi"`
+	Models            []string `yaml:"models"`
+	Tools             []string `yaml:"tools"`
+	DebugStreamTiming *bool    `yaml:"debug_stream_timing"`
 }
 
 var currentConfig atomic.Value
@@ -141,6 +147,8 @@ type registration struct {
 type registrationCapability struct {
 	RequestInterceptor      bool `json:"request_interceptor"`
 	ResponseAfterTranslator bool `json:"response_after_translator"`
+	ResponseInterceptor     bool `json:"response_interceptor"`
+	StreamChunkInterceptor  bool `json:"response_stream_interceptor"`
 }
 
 type rpcRequestInterceptRequest struct {
@@ -212,6 +220,10 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		return interceptRequestAfterAuth(request)
 	case pluginabi.MethodResponseNormalizeAfter:
 		return normalizeResponseAfter(request)
+	case pluginabi.MethodResponseInterceptAfter:
+		return interceptResponseAfter(request)
+	case pluginabi.MethodResponseInterceptStreamChunk:
+		return interceptStreamChunk(request)
 	default:
 		return errorEnvelope("unknown_method", "unknown method: "+method), nil
 	}
@@ -238,6 +250,9 @@ func configure(raw []byte) error {
 		}
 		if overlay.BackendXAI != nil {
 			cfg.BackendXAI = *overlay.BackendXAI
+		}
+		if overlay.BackendKimi != nil {
+			cfg.BackendKimi = *overlay.BackendKimi
 		}
 		if overlay.DebugStreamTiming != nil {
 			cfg.DebugStreamTiming = *overlay.DebugStreamTiming
@@ -298,11 +313,12 @@ func pluginRegistration() registration {
 			Name:             pluginName,
 			Version:          pluginVersion,
 			Author:           "zhangziming",
-			GitHubRepository: "https://github.com/router-for-me/CLIProxyAPI",
+			GitHubRepository: "https://github.com/karlorz/cpa-apply-patch",
 			ConfigFields: []pluginapi.ConfigField{
 				{Name: "enabled", Type: pluginapi.ConfigFieldTypeBoolean, Description: "总开关。关闭后停止全部改写，客户端将退回命令行改文件（插件仍保持加载）。"},
 				{Name: "backend_claude", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：Claude。开启后，上游格式为 claude 时桥接 apply_patch（CPA 会丢弃 freeform custom 工具）。默认开启。"},
 				{Name: "backend_xai", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：xAI / Grok。开启后，对 grok* 模型在进入 xAI 执行器前桥接 apply_patch（CPA 会硬删除 type=custom name=apply_patch）。默认开启。不影响 GPT/OpenAI codex 原生路径。"},
+				{Name: "backend_kimi", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：Kimi Responses。开启后，上游格式为 openai-response 且模型为 kimi* 时桥接 custom 工具（Kimi 只接受 custom apply_patch，会 400 custom exec）。不影响 GPT/OpenAI codex 原生路径。"},
 				{Name: "models", Type: pluginapi.ConfigFieldTypeArray, Description: "模型名过滤（可与后端勾选叠加）。支持前缀通配，如 grok*、claude*；* 表示不额外限制模型名。默认 [\"*\"]。非 GPT 模型还须在客户端 model_catalog_json 补 apply_patch_tool_type: freeform。"},
 				{Name: "tools", Type: pluginapi.ConfigFieldTypeArray, Description: "桥接哪些 Codex freeform(custom) 工具。默认 [\"apply_patch\"]；填 * 表示客户端声明的所有 custom 工具都桥接。"},
 				{Name: "debug_stream_timing", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：把 response.normalize_after 每片耗时汇总打到 CPA stderr（avg/max）。默认关闭。"},
@@ -311,6 +327,8 @@ func pluginRegistration() registration {
 		Capabilities: registrationCapability{
 			RequestInterceptor:      true,
 			ResponseAfterTranslator: true,
+			ResponseInterceptor:     true,
+			StreamChunkInterceptor:  true,
 		},
 	}
 }
@@ -343,6 +361,68 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 	return okEnvelope(pluginapi.RequestInterceptResponse{Body: newBody})
 }
 
+// interceptRPC is the subset of CPA response interceptor envelopes needed to
+// restore function_call → custom_tool_call on the passthrough hop. Kimi
+// Responses keeps FromFormat=ToFormat=openai-response, so ResponseAfterTranslator
+// never runs; response.intercept_after / intercept_stream_chunk still do.
+type interceptRPC struct {
+	SourceFormat    string `json:"SourceFormat"`
+	Model           string `json:"Model"`
+	RequestedModel  string `json:"RequestedModel"`
+	OriginalRequest []byte `json:"OriginalRequest"`
+	RequestBody     []byte `json:"RequestBody"`
+	Body            []byte `json:"Body"`
+	ChunkIndex      int    `json:"ChunkIndex"`
+}
+
+func interceptResponseAfter(raw []byte) ([]byte, error) {
+	var req interceptRPC
+	if errUnmarshal := json.Unmarshal(raw, &req); errUnmarshal != nil {
+		return nil, errUnmarshal
+	}
+	newBody, changed := restorePassthroughBody(loadedConfig(), req.SourceFormat, req.OriginalRequest, req.RequestBody, req.Body)
+	if !changed {
+		return okEnvelope(pluginapi.ResponseInterceptResponse{})
+	}
+	return okEnvelope(pluginapi.ResponseInterceptResponse{Body: newBody})
+}
+
+func interceptStreamChunk(raw []byte) ([]byte, error) {
+	var req interceptRPC
+	if errUnmarshal := json.Unmarshal(raw, &req); errUnmarshal != nil {
+		return nil, errUnmarshal
+	}
+	if req.ChunkIndex < 0 {
+		return okEnvelope(pluginapi.StreamChunkInterceptResponse{})
+	}
+	newBody, changed := restorePassthroughBody(loadedConfig(), req.SourceFormat, req.OriginalRequest, req.RequestBody, req.Body)
+	if !changed {
+		return okEnvelope(pluginapi.StreamChunkInterceptResponse{})
+	}
+	return okEnvelope(pluginapi.StreamChunkInterceptResponse{Body: newBody})
+}
+
+func restorePassthroughBody(cfg pluginConfig, sourceFormat string, orig, requestBody, body []byte) ([]byte, bool) {
+	if !cfg.Enabled || !cfg.BackendKimi || len(body) == 0 {
+		return nil, false
+	}
+	sf := strings.ToLower(strings.TrimSpace(sourceFormat))
+	if sf != "" && sf != "openai-response" && sf != "kimi" {
+		return nil, false
+	}
+	names := customToolNames(cfg, orig)
+	if len(names) == 0 {
+		names = customToolNames(cfg, requestBody)
+	}
+	if len(names) == 0 {
+		return nil, false
+	}
+	if isSSEChunk(body) {
+		return rewriteSSEChunk(body, names)
+	}
+	return rewriteNonStreamBody(body, names)
+}
+
 // modelEnabled reports whether this request's model is configured for Codex
 // native-tool bridging. The client-requested name, the resolved execution
 // model, and the body's own model field are all considered, since different
@@ -364,6 +444,12 @@ func requestBackendEnabled(cfg pluginConfig, toFormat, requestedModel, execModel
 		// xAI reuses the codex wire format. Only bridge Grok/xAI models so
 		// true OpenAI/codex GPT paths keep native freeform apply_patch.
 		return cfg.BackendXAI && (isXAIModel(requestedModel) || isXAIModel(execModel) || isXAIModel(gjson.GetBytes(body, "model").String()))
+	case "openai-response":
+		// Kimi Responses passthrough keeps ToFormat=openai-response. GPT Codex
+		// native also uses this format, so require a kimi* model id.
+		return cfg.BackendKimi && (isKimiModel(requestedModel) || isKimiModel(execModel) || isKimiModel(gjson.GetBytes(body, "model").String()))
+	case "kimi":
+		return cfg.BackendKimi
 	default:
 		return false
 	}
@@ -376,8 +462,13 @@ func responseBackendEnabled(cfg pluginConfig, fromFormat, modelA, modelB string)
 	switch fromFormat {
 	case "claude":
 		return cfg.BackendClaude
-	case "codex", "openai-response":
-		return cfg.BackendXAI && (isXAIModel(modelA) || isXAIModel(modelB))
+	case "codex", "openai-response", "kimi":
+		if cfg.BackendXAI && (isXAIModel(modelA) || isXAIModel(modelB)) {
+			return true
+		}
+		// Host Model can stay gpt-6.1-sol after New API maps to kimi-k3.1-pro.
+		// Empty names later means no rewrite, so GPT native custom_tool_call is left alone.
+		return cfg.BackendKimi
 	default:
 		return false
 	}
@@ -392,25 +483,30 @@ func isXAIModel(model string) bool {
 	return strings.HasPrefix(model, "grok") || strings.Contains(model, "grok-")
 }
 
+func isKimiModel(model string) bool {
+	model = strings.ToLower(strings.TrimSpace(model))
+	if model == "" {
+		return false
+	}
+	return strings.HasPrefix(model, "kimi") || strings.Contains(model, "kimi-")
+}
 
 func rewriteRequestBody(cfg pluginConfig, body []byte) ([]byte, bool) {
 	changed := false
-	if tools := gjson.GetBytes(body, "tools"); tools.Exists() && tools.IsArray() {
-		for i, tool := range tools.Array() {
-			if tool.Get("type").String() != "custom" {
-				continue
-			}
-			name := strings.TrimSpace(tool.Get("name").String())
-			if name == "" || !matchesAny(cfg.Tools, name) {
-				continue
-			}
-			raw, errMarshal := json.Marshal(customToolAsFunction(name, tool.Get("description").String()))
-			if errMarshal != nil {
-				continue
-			}
-			if next, errSet := sjson.SetRawBytes(body, fmt.Sprintf("tools.%d", i), raw); errSet == nil {
-				body = next
-				changed = true
+	body, ok := rewriteToolArray(cfg, body, "tools")
+	changed = changed || ok
+	body, ok = rewriteToolArray(cfg, body, "additional_tools")
+	changed = changed || ok
+	body, ok = rewriteAgentMessages(body)
+	changed = changed || ok
+	if input := gjson.GetBytes(body, "input"); input.Exists() && input.IsArray() {
+		for i, item := range input.Array() {
+			switch item.Get("type").String() {
+			case "additional_tools", "namespace":
+				body, ok = rewriteToolArray(cfg, body, fmt.Sprintf("input.%d.tools", i))
+				changed = changed || ok
+				body, ok = rewriteToolArray(cfg, body, fmt.Sprintf("input.%d.children", i))
+				changed = changed || ok
 			}
 		}
 	}
@@ -469,6 +565,106 @@ func rewriteRequestBody(cfg pluginConfig, body []byte) ([]byte, bool) {
 					body = next
 					changed = true
 				}
+			}
+		}
+	}
+	return body, changed
+}
+
+// rewriteAgentMessages flattens Codex MultiAgentV2 agent_message items into
+// portable message/user input. Kimi Responses passthrough 400s
+// `item type "agent_message" is not supported` (CPA #4801, Magpie #4108).
+func rewriteAgentMessages(body []byte) ([]byte, bool) {
+	input := gjson.GetBytes(body, "input")
+	if !input.Exists() || !input.IsArray() {
+		return body, false
+	}
+	changed := false
+	for i, item := range input.Array() {
+		if item.Get("type").String() != "agent_message" {
+			continue
+		}
+		raw, ok := agentMessageAsUser(item)
+		if !ok {
+			continue
+		}
+		next, errSet := sjson.SetRawBytes(body, fmt.Sprintf("input.%d", i), raw)
+		if errSet != nil {
+			continue
+		}
+		body = next
+		changed = true
+	}
+	return body, changed
+}
+
+func agentMessageAsUser(item gjson.Result) ([]byte, bool) {
+	content := item.Get("content")
+	if !content.Exists() {
+		return nil, false
+	}
+	author := strings.TrimSpace(item.Get("author").String())
+	recipient := strings.TrimSpace(item.Get("recipient").String())
+	parts := make([]json.RawMessage, 0, 4)
+	if author != "" || recipient != "" {
+		label := strings.TrimSpace("From " + author + " to " + recipient)
+		prefix, errMarshal := json.Marshal(map[string]string{"type": "input_text", "text": label})
+		if errMarshal != nil {
+			return nil, false
+		}
+		parts = append(parts, prefix)
+	}
+	if content.IsArray() {
+		for _, p := range content.Array() {
+			parts = append(parts, json.RawMessage(p.Raw))
+		}
+	} else if content.Type == gjson.String {
+		textPart, errMarshal := json.Marshal(map[string]string{"type": "input_text", "text": content.String()})
+		if errMarshal != nil {
+			return nil, false
+		}
+		parts = append(parts, textPart)
+	} else {
+		return nil, false
+	}
+	contentRaw, errMarshal := json.Marshal(parts)
+	if errMarshal != nil {
+		return nil, false
+	}
+	msg := []byte(`{"type":"message","role":"user"}`)
+	msg, errSet := sjson.SetRawBytes(msg, "content", contentRaw)
+	if errSet != nil {
+		return nil, false
+	}
+	return msg, true
+}
+
+func rewriteToolArray(cfg pluginConfig, body []byte, path string) ([]byte, bool) {
+	arr := gjson.GetBytes(body, path)
+	if !arr.Exists() || !arr.IsArray() {
+		return body, false
+	}
+	changed := false
+	for i, tool := range arr.Array() {
+		itemPath := fmt.Sprintf("%s.%d", path, i)
+		switch tool.Get("type").String() {
+		case "namespace":
+			next, ok := rewriteToolArray(cfg, body, itemPath+".tools")
+			body, changed = next, changed || ok
+			next, ok = rewriteToolArray(cfg, body, itemPath+".children")
+			body, changed = next, changed || ok
+		case "custom":
+			name := strings.TrimSpace(tool.Get("name").String())
+			if name == "" || !matchesAny(cfg.Tools, name) {
+				continue
+			}
+			raw, errMarshal := json.Marshal(customToolAsFunction(name, tool.Get("description").String()))
+			if errMarshal != nil {
+				continue
+			}
+			if next, errSet := sjson.SetRawBytes(body, itemPath, raw); errSet == nil {
+				body = next
+				changed = true
 			}
 		}
 	}
@@ -752,7 +948,7 @@ func normalizeResponseAfter(raw []byte) ([]byte, error) {
 	if len(body) == 0 {
 		return okEnvelope(pluginapi.PayloadResponse{})
 	}
-	if !strings.EqualFold(toFormat, "openai-response") {
+	if !strings.EqualFold(toFormat, "openai-response") && !strings.EqualFold(toFormat, "kimi") {
 		return okEnvelope(pluginapi.PayloadResponse{})
 	}
 	if !responseBackendEnabled(cfg, fromFormat, model, model) {
@@ -1018,25 +1214,77 @@ func bytesContainsFunctionCall(body []byte) bool {
 // recognized by its exact {"input": string} schema fingerprint. A client's own
 // same-name function tool with a different schema matches neither and its
 // responses are left alone.
-func customToolNames(cfg pluginConfig, originalRequest []byte) map[string]struct{} {
-	names := map[string]struct{}{}
-	if tools := gjson.GetBytes(originalRequest, "tools"); tools.Exists() && tools.IsArray() {
-		for _, tool := range tools.Array() {
-			name := strings.TrimSpace(tool.Get("name").String())
-			if name == "" || !matchesAny(cfg.Tools, name) {
-				continue
-			}
-			switch tool.Get("type").String() {
-			case "custom":
-				names[strings.ToLower(name)] = struct{}{}
-			case "function":
-				if isBridgedFunctionSchema(tool) {
-					names[strings.ToLower(name)] = struct{}{}
-				}
+func customToolNames(cfg pluginConfig, originalRequest []byte) map[string]string {
+	names := map[string]string{}
+	collectBridgedToolNames(cfg, gjson.GetBytes(originalRequest, "tools"), "", names)
+	collectBridgedToolNames(cfg, gjson.GetBytes(originalRequest, "additional_tools"), "", names)
+	if input := gjson.GetBytes(originalRequest, "input"); input.Exists() && input.IsArray() {
+		for _, item := range input.Array() {
+			switch item.Get("type").String() {
+			case "additional_tools", "namespace":
+				ns := strings.TrimSpace(item.Get("name").String())
+				collectBridgedToolNames(cfg, item.Get("tools"), ns, names)
+				collectBridgedToolNames(cfg, item.Get("children"), ns, names)
 			}
 		}
 	}
 	return names
+}
+
+func collectBridgedToolNames(cfg pluginConfig, tools gjson.Result, namespace string, names map[string]string) {
+	if !tools.Exists() || !tools.IsArray() {
+		return
+	}
+	for _, tool := range tools.Array() {
+		switch tool.Get("type").String() {
+		case "namespace":
+			ns := strings.TrimSpace(tool.Get("name").String())
+			if ns == "" {
+				ns = namespace
+			}
+			collectBridgedToolNames(cfg, tool.Get("tools"), ns, names)
+			collectBridgedToolNames(cfg, tool.Get("children"), ns, names)
+		case "custom", "function":
+			name := strings.TrimSpace(tool.Get("name").String())
+			if name == "" || !matchesAny(cfg.Tools, name) {
+				continue
+			}
+			if tool.Get("type").String() == "function" && !isBridgedFunctionSchema(tool) {
+				continue
+			}
+			key := strings.ToLower(name)
+			names[key] = namespace
+			if ns := strings.ToLower(strings.TrimSpace(namespace)); ns != "" {
+				names[ns+"__"+key] = namespace
+				names[ns+"."+key] = namespace
+			}
+		}
+	}
+}
+
+func lookupBridgedTool(names map[string]string, name string) (namespace string, ok bool) {
+	key := strings.ToLower(strings.TrimSpace(name))
+	if key == "" {
+		return "", false
+	}
+	if ns, found := names[key]; found {
+		return ns, true
+	}
+	if i := strings.LastIndex(key, "__"); i >= 0 {
+		if ns, found := names[key[i+2:]]; found {
+			return ns, true
+		}
+	}
+	if i := strings.LastIndex(key, "."); i >= 0 {
+		local := key[i+1:]
+		if ns, found := names[local]; found {
+			prefix := key[:i]
+			if ns == "" || strings.EqualFold(strings.TrimSpace(ns), prefix) {
+				return ns, true
+			}
+		}
+	}
+	return "", false
 }
 
 // isBridgedFunctionSchema reports whether a function tool declaration carries
@@ -1076,7 +1324,7 @@ func isSSEChunk(body []byte) bool {
 	return strings.HasPrefix(trimmed, "event:") || strings.HasPrefix(trimmed, "data:")
 }
 
-func rewriteSSEChunk(chunk []byte, names map[string]struct{}) ([]byte, bool) {
+func rewriteSSEChunk(chunk []byte, names map[string]string) ([]byte, bool) {
 	s := string(chunk)
 	trimmed := strings.TrimLeft(s, " \t\r\n")
 	// Bare event lines carry no payload; the following data line has the JSON.
@@ -1118,8 +1366,12 @@ func rewriteSSEChunk(chunk []byte, names map[string]struct{}) ([]byte, bool) {
 			return nil, false
 		}
 		name := item.Get("name").String()
-		if _, ok := names[strings.ToLower(name)]; !ok {
+		ns, ok := lookupBridgedTool(names, name)
+		if !ok {
 			return nil, false
+		}
+		if i := strings.LastIndex(name, "__"); i >= 0 {
+			name = name[i+2:]
 		}
 		callID := item.Get("call_id").String()
 		tracker.put(item.Get("id").String(), callID)
@@ -1130,6 +1382,9 @@ func rewriteSSEChunk(chunk []byte, names map[string]struct{}) ([]byte, bool) {
 			"input":   "",
 			"call_id": callID,
 			"name":    name,
+		}
+		if ns != "" {
+			newItem["namespace"] = ns
 		}
 		rawItem, _ := json.Marshal(newItem)
 		newData, errSet := sjson.SetRaw(data, "item", string(rawItem))
@@ -1180,8 +1435,12 @@ func rewriteSSEChunk(chunk []byte, names map[string]struct{}) ([]byte, bool) {
 			return nil, false
 		}
 		name := item.Get("name").String()
-		if _, ok := names[strings.ToLower(name)]; !ok {
+		ns, ok := lookupBridgedTool(names, name)
+		if !ok {
 			return nil, false
+		}
+		if i := strings.LastIndex(name, "__"); i >= 0 {
+			name = name[i+2:]
 		}
 		callID := item.Get("call_id").String()
 		tracker.drop(item.Get("id").String())
@@ -1192,6 +1451,9 @@ func rewriteSSEChunk(chunk []byte, names map[string]struct{}) ([]byte, bool) {
 			"input":   unwrapCustomToolInput(item.Get("arguments").String()),
 			"call_id": callID,
 			"name":    name,
+		}
+		if ns != "" {
+			newItem["namespace"] = ns
 		}
 		rawItem, _ := json.Marshal(newItem)
 		newData, errSet := sjson.SetRaw(data, "item", string(rawItem))
@@ -1224,7 +1486,7 @@ func assembleSSE(event, data, suffix string) []byte {
 	return []byte("event: " + event + "\ndata: " + data + suffix)
 }
 
-func rewriteNonStreamBody(body []byte, names map[string]struct{}) ([]byte, bool) {
+func rewriteNonStreamBody(body []byte, names map[string]string) ([]byte, bool) {
 	s := string(body)
 	if gjson.Get(s, "output").IsArray() {
 		return toBytesChanged(rewriteOutputArray(s, "output", names))
@@ -1242,7 +1504,7 @@ func toBytesChanged(s string, changed bool) ([]byte, bool) {
 	return []byte(s), true
 }
 
-func rewriteOutputArray(doc, path string, names map[string]struct{}) (string, bool) {
+func rewriteOutputArray(doc, path string, names map[string]string) (string, bool) {
 	output := gjson.Get(doc, path)
 	if !output.IsArray() {
 		return doc, false
@@ -1253,8 +1515,12 @@ func rewriteOutputArray(doc, path string, names map[string]struct{}) (string, bo
 			continue
 		}
 		name := item.Get("name").String()
-		if _, ok := names[strings.ToLower(name)]; !ok {
+		ns, ok := lookupBridgedTool(names, name)
+		if !ok {
 			continue
+		}
+		if i := strings.LastIndex(name, "__"); i >= 0 {
+			name = name[i+2:]
 		}
 		callID := item.Get("call_id").String()
 		status := item.Get("status").String()
@@ -1268,6 +1534,9 @@ func rewriteOutputArray(doc, path string, names map[string]struct{}) (string, bo
 			"input":   unwrapCustomToolInput(item.Get("arguments").String()),
 			"call_id": callID,
 			"name":    name,
+		}
+		if ns != "" {
+			newItem["namespace"] = ns
 		}
 		rawItem, _ := json.Marshal(newItem)
 		next, errSet := sjson.SetRaw(doc, fmt.Sprintf("%s.%d", path, i), string(rawItem))

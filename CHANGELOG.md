@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.4-kimi.5 — 2026-12-01 (karlorz fork)
+
+Fork of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Live on cloud01 CPA `v8.1.8-2` (linux/arm64).
+
+- **Kimi Responses custom-tool bridge** (`backend_kimi`): rewrite nested `additional_tools` / `namespace` custom tools (`apply_patch`, `exec`) to `{input:string}` functions so Kimi/DeepSeek no longer 400 `Unsupported custom tool: 'exec'`.
+- **Passthrough restore**: `response.intercept_after` / `response.intercept_stream_chunk` restore `{type: custom_tool_call, name: exec, namespace: functions}` on openai-response passthrough (CPA skips `ResponseAfterTranslator` on that hop).
+- **Nested names**: map `functions.exec` / `functions__exec` back to `name=exec` `namespace=functions`.
+- **agent_message flatten**: rewrite Codex MultiAgentV2 `input[].type=agent_message` to portable `message`/`user` with a From/To prefix (CPA #4801, Magpie #4108) so parent continuation after `spawn_agent` no longer 400s on Kimi.
+
+Verified live: native Codex `custom_tool_call` exec `RETEST_CH71_OK`; parent `AGENT_MSG_OK` after spawn. DeepSeek scout `NEW_TASK` delivery is still open.
+
 ## v0.4.4 — 2026-07-31
 
 - **流式热路径再抠**：文本/推理 SSE 帧不再对整个 normalize 信封做 json.Unmarshal。字节扫描读取头字段，并从尾部定位 Body（宿主字段顺序下 Body 在最后），避免扫过大段 OriginalRequest base64。

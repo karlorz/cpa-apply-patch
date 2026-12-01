@@ -1,5 +1,7 @@
 # cpa-apply-patch
 
+> **karlorz fork** of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Tagged `v0.4.4-kimi.5`. Adds a Kimi/DeepSeek Responses bridge for Codex `apply_patch` **and** `exec`, restores `custom_tool_call` on openai-response passthrough, and flattens MultiAgentV2 `agent_message` items. Upstream README below is unchanged except for the Kimi config keys.
+
 > A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) plugin that bridges the Codex client's native `apply_patch` tool to non-GPT backends (Claude, Grok, DeepSeek, Qwen, Kimi, …), restoring in-app diff review cards and one-click undo for every model behind your proxy.
 
 一个 CLIProxyAPI(下称 CPA)动态插件:让 Codex 客户端(CLI / 桌面端)在使用 **非 GPT 模型** 时也能用上原生 `apply_patch` 工具——文件改动走结构化补丁而不是 shell 命令,桌面端恢复「已编辑 N 个文件 / 查看更改 / 撤销 / 审核」差异卡片。
@@ -29,7 +31,8 @@ GPT 系模型走 CPA 原生路径,插件对它们**结构性零干预**:请求�
 1. 从 [Releases](../../releases) 下载或按下文自行构建 `cpa-apply-patch-v<版本>.so`,放入:
 
    ```text
-   <CPA 目录>/plugins/linux/amd64/cpa-apply-patch-v0.2.1.so
+   <CPA 目录>/plugins/linux/arm64/cpa-apply-patch-v0.4.4-kimi.5.so
+   # upstream stock builds also ship linux/amd64
    ```
 
 2. `config.yaml` 启用插件(支持热加载,通常无需重启):
@@ -40,8 +43,9 @@ GPT 系模型走 CPA 原生路径,插件对它们**结构性零干预**:请求�
      configs:
        cpa-apply-patch:
          enabled: true
-         models: ["*"]            # 为哪些模型桥接;支持前缀通配 claude*、grok*
-         tools: ["apply_patch"]   # 桥接哪些 freeform 工具;* = 全部 custom 工具
+         backend_kimi: true
+         models: ["*"]            # 为哪些模型桥接;支持前缀通配 claude*、grok*、kimi*
+         tools: ["apply_patch", "exec"]   # 桥接哪些 freeform 工具;* = 全部 custom 工具
    ```
 
    完整示例见 [`configs/cpa-config.example.yaml`](configs/cpa-config.example.yaml)。
