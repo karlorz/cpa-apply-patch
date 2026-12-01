@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "plugins": [
+    {
+      "id": "cpa-apply-patch",
+      "name": "Apply Patch Bridge (karlorz kimi)",
+      "description": "karlorz fork of cpa-apply-patch: bridges Codex apply_patch and exec on Kimi/DeepSeek Responses passthrough, restores custom_tool_call, and flattens MultiAgentV2 agent_message items.",
+      "author": "karlorz",
+      "version": "0.4.4-kimi.5",
+      "repository": "https://github.com/karlorz/cpa-apply-patch",
+      "homepage": "https://github.com/karlorz/cpa-apply-patch",
+      "license": "MIT",
+      "tags": [
+        "Interceptor",
+        "Codex",
+        "Kimi",
+        "Claude"
+      ],
+      "locales": {
+        "zh-CN": {
+          "description": "karlorz 分支：在 Kimi/DeepSeek Responses 透传路径上桥接 Codex apply_patch 与 exec，还原 custom_tool_call，并扁平化 MultiAgentV2 agent_message。"
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 # cpa-apply-patch
 
 > **karlorz fork** of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Tagged `v0.4.4-kimi.5`. Adds a Kimi/DeepSeek Responses bridge for Codex `apply_patch` **and** `exec`, restores `custom_tool_call` on openai-response passthrough, and flattens MultiAgentV2 `agent_message` items. Upstream README below is unchanged except for the Kimi config keys.
+>
+> Plugin Store source: `https://raw.githubusercontent.com/karlorz/cpa-apply-patch/refs/heads/kimi/registry.json`
 
 > A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (CPA) plugin that bridges the Codex client's native `apply_patch` tool to non-GPT backends (Claude, Grok, DeepSeek, Qwen, Kimi, …), restoring in-app diff review cards and one-click undo for every model behind your proxy.
 
