@@ -93,8 +93,9 @@ jobs:
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
-          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/cpa-apply-patch-v0.4.4-kimi.6.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.6.so"
           export CPA_APPLY_PATCH_BASELINE_SO="$GITHUB_WORKSPACE/baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so"
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.6.so.sha256)
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiOrphanFakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-test.log"
       - name: Record sha256 digests of candidate and baseline artifacts
@@ -102,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum \
-            candidate/cpa-apply-patch-v0.4.4-kimi.6.so \
+            candidate/dist/cpa-apply-patch-v0.4.4-kimi.6.so \
             baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so \
             | tee artifact-sha256.txt
       - uses: actions/upload-artifact@v4
