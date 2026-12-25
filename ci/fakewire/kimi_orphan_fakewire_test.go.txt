@@ -378,7 +378,7 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 	pluginsDir := t.TempDir()
 	linuxArm64Dir := filepath.Join(pluginsDir, "linux", "arm64")
 	baseFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-kimi.5.so")
-	candFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-kimi.6.so")
+	candFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-kimi.7.so")
 
 	h := pluginhost.New()
 	t.Cleanup(h.ShutdownAll)
@@ -408,13 +408,13 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 		t.Fatalf("baseline paired control must succeed on fake upstream, got %d", pcode)
 	}
 
-	// 2. Hot-swap .so to v0.4.4-kimi.6 with flag still absent (default false): behavior-neutral.
+	// 2. Hot-swap .so to v0.4.4-kimi.7 with flag still absent (default false): behavior-neutral.
 	if err := os.Rename(baseFile, baseFile+".bak-pre-kimi.6"); err != nil {
 		t.Fatalf("rename baseline .so to .bak: %v", err)
 	}
 	kapWritePluginFile(t, candFile, candPath, 0o755)
 	kapApplyYAML(t, h, pluginsDir, nil)
-	kapAssertVersion(t, h, "0.4.4-kimi.6")
+	kapAssertVersion(t, h, "0.4.4-kimi.7")
 	codeNeutral, errNeutral, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
 	t.Logf("candidate .so loaded with flag default-off -> status=%d", codeNeutral)
 	if codeNeutral != http.StatusBadRequest || !strings.Contains(errNeutral, "tool_call_id") {
@@ -424,7 +424,7 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 	// 3. Enable repair_orphan_tool_outputs: true via config (simulating PATCH plugin config).
 	on := true
 	kapApplyYAML(t, h, pluginsDir, &on)
-	kapAssertVersion(t, h, "0.4.4-kimi.6")
+	kapAssertVersion(t, h, "0.4.4-kimi.7")
 
 	beforeReqs, _, _ := up.snapshot()
 	codeOK, bodyOK, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
