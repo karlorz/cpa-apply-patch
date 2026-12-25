@@ -14,3 +14,5 @@ plugins:
       tools:
         - apply_patch
         - exec
+      # 仅 Kimi 请求路径：把无 call_id 的 function_call_output 改为 user 消息（默认 false）
+      repair_orphan_tool_outputs: false

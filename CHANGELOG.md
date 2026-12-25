@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.4-kimi.6 — 2026-12-25 (karlorz fork, development)
+
+- **Opt-in Kimi orphan tool-output repair** (`repair_orphan_tool_outputs`, default `false`): inside the existing Kimi-scoped after-auth request path, after the existing custom-tool and `agent_message` rewrites, rewrites `function_call_output` items with an empty call ID (`call_id`, `tool_call_id`, `callId` all blank — item `id` is never used as a call ID) into `{"type":"message","role":"user","content":[{"type":"input_text","text":"Tool output from <name>:\n<output>"}]}`. Label uses non-blank item `name` (fallback `tool`); string output text is preserved verbatim, non-null JSON output is preserved as raw JSON, and missing/null/blank output becomes `(empty)`.
+- Preserves all paired `call_id` outputs, valid custom tool bridging (`exec` / `apply_patch` schema and `patchenv` normalization), `agent_message` flattening, and non-Kimi (`claude` / `codex` GPT / `xai` / non-Kimi `openai-response`) routes. No change to `cpa-apply-patch` response-side hooks.
+- CI adds Go unit tests and an offline fake-upstream harness on real CPA `v8.1.37-0` `pluginhost` + `KimiExecutor` (hot-swap `.so` path, flag default-off neutrality, flag-on non-stream/stream final wire, rollback).
+
 ## v0.4.4-kimi.5 — 2026-12-01 (karlorz fork)
 
 Fork of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Live on cloud01 CPA `v8.1.8-2` (linux/arm64). Plugin metadata `author` / `github_repository` point at this fork so CPAMC “Open repository” opens [karlorz/cpa-apply-patch](https://github.com/karlorz/cpa-apply-patch).

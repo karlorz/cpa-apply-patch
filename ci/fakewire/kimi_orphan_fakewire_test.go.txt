@@ -1,0 +1,469 @@
+// Fake-wire harness template. CI copies this file to
+// <CLIProxyAPI@v8.1.37-0>/internal/pluginhost/zz_kap_kimi_orphan_fakewire_test.go
+// and runs `go test -tags cpa_fakewire_harness -run TestCPAApplyPatchKimiOrphanFakeWire ./internal/pluginhost/`.
+// Stored as .txt so `go test ./...` in the plugin repository never compiles it.
+//
+//go:build cpa_fakewire_harness
+
+package pluginhost_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+	executor "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"github.com/tidwall/gjson"
+	"gopkg.in/yaml.v3"
+)
+
+type kapFakeUpstream struct {
+	mu          sync.Mutex
+	lastBody    []byte
+	requests    int
+	statusCodes []int
+}
+
+func (u *kapFakeUpstream) snapshot() (int, []int, []byte) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	codes := append([]int(nil), u.statusCodes...)
+	return u.requests, codes, append([]byte(nil), u.lastBody...)
+}
+
+func kapNewStrictKimiServer(u *kapFakeUpstream) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/responses" {
+			http.NotFound(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "read error", http.StatusBadRequest)
+			return
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(body, &doc); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		// Enforce Kimi Responses pairing contract: every tool output must carry a
+		// non-empty call_id that matches a preceding function_call call_id.
+		callIDs := map[string]bool{}
+		errMsg := ""
+		rawInput, _ := doc["input"].([]any)
+		for _, raw := range rawInput {
+			item, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			switch item["type"] {
+			case "function_call":
+				if cid, _ := item["call_id"].(string); strings.TrimSpace(cid) != "" {
+					callIDs[cid] = true
+				}
+			case "function_call_output", "custom_tool_call_output":
+				cid, _ := item["call_id"].(string)
+				cid = strings.TrimSpace(cid)
+				if cid == "" {
+					errMsg = "Invalid request: tool_call_id  is not found"
+				} else if !callIDs[cid] {
+					errMsg = "Invalid request: unmatched call_id " + cid
+				}
+			}
+			if errMsg != "" {
+				break
+			}
+		}
+
+		u.mu.Lock()
+		u.requests++
+		u.lastBody = append([]byte(nil), body...)
+		if errMsg != "" {
+			u.statusCodes = append(u.statusCodes, http.StatusBadRequest)
+		} else {
+			u.statusCodes = append(u.statusCodes, http.StatusOK)
+		}
+		u.mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		if errMsg != "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]any{"message": errMsg, "type": "invalid_request_error"},
+			})
+			return
+		}
+		isStream, _ := doc["stream"].(bool)
+		if isStream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.WriteHeader(http.StatusOK)
+			frames := []string{
+				`event: response.created` + "\n" + `data: {"type":"response.created","response":{"id":"resp_kap_1","object":"response","status":"in_progress","model":"k3.1-pro"}}` + "\n\n",
+				`event: response.output_text.delta` + "\n" + `data: {"type":"response.output_text.delta","item_id":"msg_kap_1","output_index":0,"content_index":0,"delta":"OK"}` + "\n\n",
+				`event: response.completed` + "\n" + `data: {"type":"response.completed","response":{"id":"resp_kap_1","object":"response","status":"completed","model":"k3.1-pro","output":[{"type":"message","id":"msg_kap_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"OK","annotations":[]}]}],"usage":{"input_tokens":5,"output_tokens":1,"total_tokens":6}}}` + "\n\n",
+			}
+			for _, f := range frames {
+				_, _ = io.WriteString(w, f)
+			}
+			if fl, ok := w.(http.Flusher); ok {
+				fl.Flush()
+			}
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"id":"resp_kap_1","object":"response","created_at":1798200000,"status":"completed","model":"k3.1-pro","output":[{"type":"message","id":"msg_kap_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"OK","annotations":[]}]}],"usage":{"input_tokens":5,"output_tokens":1,"total_tokens":6}}`)
+	}))
+}
+
+func kapWritePluginFile(t *testing.T, dst, src string, mode os.FileMode) {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read plugin .so %s: %v", src, err)
+	}
+	if len(data) < 64 || string(data[:4]) != "\x7fELF" {
+		t.Fatalf("%s is not ELF", src)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatalf("mkdir plugin dir: %v", err)
+	}
+	if err := os.WriteFile(dst, data, mode); err != nil {
+		t.Fatalf("write plugin .so %s: %v", dst, err)
+	}
+}
+
+func kapApplyYAML(t *testing.T, h *pluginhost.Host, pluginsDir string, repairFlag *bool) {
+	t.Helper()
+	yamlText := fmt.Sprintf(`plugins:
+  enabled: true
+  dir: %q
+  configs:
+    cpa-apply-patch:
+      enabled: true
+      backend_claude: true
+      backend_xai: true
+      backend_kimi: true
+      models:
+        - "*"
+      tools:
+        - apply_patch
+        - exec
+`, pluginsDir)
+	if repairFlag != nil {
+		yamlText += fmt.Sprintf("      repair_orphan_tool_outputs: %t\n", *repairFlag)
+	}
+	cfg := &config.Config{}
+	if err := yaml.Unmarshal([]byte(yamlText), cfg); err != nil {
+		t.Fatalf("yaml unmarshal config: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	h.ApplyConfig(ctx, cfg)
+}
+
+func kapAssertVersion(t *testing.T, h *pluginhost.Host, wantVersion string) {
+	t.Helper()
+	if !h.PluginLoaded("cpa-apply-patch") {
+		t.Fatalf("cpa-apply-patch not loaded; want version %s", wantVersion)
+	}
+	found := false
+	for _, info := range h.RegisteredPlugins() {
+		if info.ID != "cpa-apply-patch" {
+			continue
+		}
+		found = true
+		if info.Metadata.Version != wantVersion {
+			t.Fatalf("registered plugin version = %q, want %q (path info=%+v)", info.Metadata.Version, wantVersion, info.Metadata.Name)
+		}
+		if info.Fused {
+			t.Fatalf("plugin is fused after ApplyConfig")
+		}
+		if info.Metadata.GitHubRepository != "https://github.com/karlorz/cpa-apply-patch" || info.Metadata.Author != "karlorz" {
+			t.Fatalf("metadata identity mismatch: author=%q repo=%q", info.Metadata.Author, info.Metadata.GitHubRepository)
+		}
+		t.Logf("registered cpa-apply-patch version=%s artifact_sha256=%s", info.Metadata.Version, info.ArtifactSHA256)
+	}
+	if !found {
+		t.Fatalf("cpa-apply-patch missing from RegisteredPlugins")
+	}
+}
+
+func kapAfterAuthBody(h *pluginhost.Host, model, requestedModel string, payload []byte, stream bool) []byte {
+	ex := executor.NewKimiExecutor(&config.Config{})
+	opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream, Headers: http.Header{}}
+	toFormat := ex.RequestToFormat(cliproxyexecutor.Request{Model: model, Payload: payload}, opts).String()
+	resp := h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
+		SourceFormat:   sdktranslator.FormatOpenAIResponse.String(),
+		ToFormat:       toFormat,
+		Model:          model,
+		RequestedModel: requestedModel,
+		Stream:         stream,
+		Headers:        http.Header{},
+		Body:           payload,
+	})
+	out := payload
+	if len(resp.Body) > 0 {
+		out = resp.Body
+	}
+	return out
+}
+
+func kapRunKimiNonStream(baseURL string, h *pluginhost.Host, model, requestedModel string, payload []byte) (int, string, []byte) {
+	afterBody := kapAfterAuthBody(h, model, requestedModel, payload, false)
+	auth := &cliproxyauth.Auth{
+		ID:       "kap-fake-kimi",
+		Provider: "kimi",
+		Metadata: map[string]any{"access_token": "synthetic-offline-token"},
+		Attributes: map[string]string{
+			"base_url": baseURL,
+		},
+	}
+	ex := executor.NewKimiExecutor(&config.Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	opts := cliproxyexecutor.Options{
+		SourceFormat:    sdktranslator.FormatOpenAIResponse,
+		Stream:          false,
+		OriginalRequest: afterBody,
+		Headers:         http.Header{},
+	}
+	resp, err := ex.Execute(ctx, auth, cliproxyexecutor.Request{
+		Model:   model,
+		Payload: afterBody,
+		Format:  sdktranslator.FormatOpenAIResponse,
+	}, opts)
+	if err != nil {
+		if se, ok := err.(interface{ StatusCode() int }); ok {
+			return se.StatusCode(), err.Error(), nil
+		}
+		return -1, err.Error(), nil
+	}
+	return http.StatusOK, string(resp.Payload), resp.Payload
+}
+
+func kapRunKimiStream(baseURL string, h *pluginhost.Host, model, requestedModel string, payload []byte) (int, string, error) {
+	afterBody := kapAfterAuthBody(h, model, requestedModel, payload, true)
+	auth := &cliproxyauth.Auth{
+		ID:         "kap-fake-kimi",
+		Provider:   "kimi",
+		Metadata:   map[string]any{"access_token": "synthetic-offline-token"},
+		Attributes: map[string]string{"base_url": baseURL},
+	}
+	ex := executor.NewKimiExecutor(&config.Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	opts := cliproxyexecutor.Options{
+		SourceFormat:    sdktranslator.FormatOpenAIResponse,
+		Stream:          true,
+		OriginalRequest: afterBody,
+		Headers:         http.Header{},
+	}
+	res, err := ex.ExecuteStream(ctx, auth, cliproxyexecutor.Request{
+		Model:   model,
+		Payload: afterBody,
+		Format:  sdktranslator.FormatOpenAIResponse,
+	}, opts)
+	if err != nil {
+		if se, ok := err.(interface{ StatusCode() int }); ok {
+			return se.StatusCode(), "", err
+		}
+		return -1, "", err
+	}
+	var buf bytes.Buffer
+	sawCompleted := false
+	for ch := range res.Chunks {
+		if ch.Err != nil {
+			if se, ok := ch.Err.(interface{ StatusCode() int }); ok {
+				return se.StatusCode(), buf.String(), ch.Err
+			}
+			return -1, buf.String(), ch.Err
+		}
+		buf.Write(ch.Payload)
+		if strings.Contains(string(ch.Payload), "response.completed") {
+			sawCompleted = true
+		}
+	}
+	if !sawCompleted {
+		return -1, buf.String(), fmt.Errorf("stream ended without response.completed; collected=%q", buf.String()[:min(300, buf.Len())])
+	}
+	return http.StatusOK, buf.String(), nil
+}
+
+func kapAssertFinalWireNoOrphanAndHasMessage(t *testing.T, wire []byte, wantToolLabel string, wantOutputSubstr string) {
+	t.Helper()
+	root := gjson.Parse(string(wire))
+	items := root.Get("input")
+	if !items.IsArray() {
+		t.Fatalf("final wire missing input array: %s", string(wire)[:min(400, len(wire))])
+	}
+	foundExpectedUserMsg := false
+	for _, it := range items.Array() {
+		typ := it.Get("type").String()
+		if typ == "function_call_output" || typ == "custom_tool_call_output" {
+			cid := strings.TrimSpace(it.Get("call_id").String())
+			if cid == "" {
+				t.Fatalf("final wire still contains call_id-less tool output: %s", it.Raw)
+			}
+		}
+		if typ == "message" && it.Get("role").String() == "user" {
+			txt := it.Get("content.0.text").String()
+			if strings.Contains(txt, "Tool output from "+wantToolLabel+":") && strings.Contains(txt, wantOutputSubstr) {
+				foundExpectedUserMsg = true
+			}
+		}
+	}
+	if !foundExpectedUserMsg {
+		t.Fatalf("expected rewritten user message (tool=%q) missing from final wire", wantToolLabel)
+	}
+	if m := root.Get("model").String(); !strings.Contains(m, "k3.1") {
+		t.Fatalf("unexpected upstream model on wire: %q", m)
+	}
+}
+
+func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
+	candPath := os.Getenv("CPA_APPLY_PATCH_CANDIDATE_SO")
+	basePath := os.Getenv("CPA_APPLY_PATCH_BASELINE_SO")
+	if candPath == "" || basePath == "" {
+		t.Fatal("CPA_APPLY_PATCH_CANDIDATE_SO and CPA_APPLY_PATCH_BASELINE_SO must be set")
+	}
+
+	up := &kapFakeUpstream{}
+	srv := kapNewStrictKimiServer(up)
+	defer srv.Close()
+
+	pluginsDir := t.TempDir()
+	linuxArm64Dir := filepath.Join(pluginsDir, "linux", "arm64")
+	baseFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-kimi.5.so")
+	candFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-kimi.6.so")
+
+	h := pluginhost.New()
+	t.Cleanup(h.ShutdownAll)
+
+	// 1. Baseline kimi.5 with exact live cloud01 config (flag absent).
+	kapWritePluginFile(t, baseFile, basePath, 0o755)
+	kapApplyYAML(t, h, pluginsDir, nil)
+	kapAssertVersion(t, h, "0.4.4-kimi.5")
+
+	orphanPayload := []byte(`{"model":"kimi-k3.1-pro","max_output_tokens":32,"input":[` +
+		`{"type":"message","role":"user","content":[{"type":"input_text","text":"Synthetic delegation turn"}]},` +
+		`{"type":"function_call_output","id":"fco_orphan_syn1","name":"codex_app","output":"SYNTHETIC_ORPHAN_OK"}` +
+		`]}`)
+
+	code, errText, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	t.Logf("baseline flag-off orphan non-stream -> status=%d upstream_err=%q", code, errText[:min(200, len(errText))])
+	if code != http.StatusBadRequest || !strings.Contains(errText, "tool_call_id") {
+		t.Fatalf("baseline must reproduce 400 tool_call_id failure on strict fake upstream, got code=%d err=%s", code, errText)
+	}
+
+	pairedPayload := []byte(`{"model":"kimi-k3.1-pro","max_output_tokens":32,"input":[` +
+		`{"type":"function_call","id":"fc_pair1","call_id":"call_pair_001","name":"read_file","arguments":"{\"path\":\"/synthetic\"}"},` +
+		`{"type":"function_call_output","id":"fco_pair1","call_id":"call_pair_001","output":"PAIRED_OK"}` +
+		`]}`)
+	pcode, _, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", pairedPayload)
+	if pcode != http.StatusOK {
+		t.Fatalf("baseline paired control must succeed on fake upstream, got %d", pcode)
+	}
+
+	// 2. Hot-swap .so to v0.4.4-kimi.6 with flag still absent (default false): behavior-neutral.
+	if err := os.Rename(baseFile, baseFile+".bak-pre-kimi.6"); err != nil {
+		t.Fatalf("rename baseline .so to .bak: %v", err)
+	}
+	kapWritePluginFile(t, candFile, candPath, 0o755)
+	kapApplyYAML(t, h, pluginsDir, nil)
+	kapAssertVersion(t, h, "0.4.4-kimi.6")
+	codeNeutral, errNeutral, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	t.Logf("candidate .so loaded with flag default-off -> status=%d", codeNeutral)
+	if codeNeutral != http.StatusBadRequest || !strings.Contains(errNeutral, "tool_call_id") {
+		t.Fatalf("new .so with flag default-off must be behavior-neutral (still 400), got %d err=%s", codeNeutral, errNeutral)
+	}
+
+	// 3. Enable repair_orphan_tool_outputs: true via config (simulating PATCH plugin config).
+	on := true
+	kapApplyYAML(t, h, pluginsDir, &on)
+	kapAssertVersion(t, h, "0.4.4-kimi.6")
+
+	beforeReqs, _, _ := up.snapshot()
+	codeOK, bodyOK, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	if codeOK != http.StatusOK {
+		t.Fatalf("orphan case with flag on failed final-wire execution: status=%d body=%s", codeOK, bodyOK)
+	}
+	afterReqs, _, wireNonStream := up.snapshot()
+	if afterReqs != beforeReqs+1 {
+		t.Fatalf("expected exactly 1 upstream attempt (zero retries), got delta=%d", afterReqs-beforeReqs)
+	}
+	kapAssertFinalWireNoOrphanAndHasMessage(t, wireNonStream, "codex_app", "SYNTHETIC_ORPHAN_OK")
+	t.Logf("orphan case flag-on non-stream 200; final wire user message verified; no orphan function_call_output")
+
+	// Paired tool regression: call_id and arguments preserved on final wire.
+	pcode2, pbody2, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", pairedPayload)
+	if pcode2 != http.StatusOK {
+		t.Fatalf("paired regression failed with flag on: status=%d body=%s", pcode2, pbody2)
+	}
+	_, _, wirePaired := up.snapshot()
+	arr := gjson.GetBytes(wirePaired, "input").Array()
+	foundPairedCall, foundPairedOut := false, false
+	for _, it := range arr {
+		if it.Get("type").String() == "function_call" && it.Get("call_id").String() == "call_pair_001" {
+			foundPairedCall = true
+		}
+		if it.Get("type").String() == "function_call_output" && it.Get("call_id").String() == "call_pair_001" && it.Get("output").String() == "PAIRED_OK" {
+			foundPairedOut = true
+		}
+	}
+	if !foundPairedCall || !foundPairedOut {
+		t.Fatalf("paired call/output call_id or content altered on final wire: %s", string(wirePaired))
+	}
+
+	// Stream case through ExecuteStream with orphan input.
+	sBefore, _, _ := up.snapshot()
+	scode, sbody, serr := kapRunKimiStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	if serr != nil || scode != http.StatusOK {
+		t.Fatalf("stream orphan case failed: status=%d err=%v body=%s", scode, serr, sbody)
+	}
+	sAfter, _, wireStream := up.snapshot()
+	if sAfter != sBefore+1 {
+		t.Fatalf("expected zero stream retries, got delta=%d", sAfter-sBefore)
+	}
+	kapAssertFinalWireNoOrphanAndHasMessage(t, wireStream, "codex_app", "SYNTHETIC_ORPHAN_OK")
+	t.Logf("orphan case flag-on stream 200 and terminal response.completed verified on final wire")
+
+	// Non-Kimi native GPT path must not be rewritten even with flag on.
+	gptIn := []byte(`{"model":"gpt-6.1-sol","input":[{"type":"function_call_output","id":"ctco_gpt","name":"codex_app","output":"keep-native"}]}`)
+	gptAfter := kapAfterAuthBody(h, "gpt-6.1-sol", "gpt-6.1-sol", gptIn, false)
+	if !bytes.Equal(gptAfter, gptIn) {
+		t.Fatalf("GPT native after-auth body changed: %s", gptAfter)
+	}
+
+	// 4. Rollback .so back to kimi.5 (flag off) without host restart.
+	if err := os.Rename(candFile, candFile+".rolled-back"); err != nil {
+		t.Fatalf("move candidate .so aside: %v", err)
+	}
+	if err := os.Rename(baseFile+".bak-pre-kimi.6", baseFile); err != nil {
+		t.Fatalf("restore baseline .so: %v", err)
+	}
+	kapApplyYAML(t, h, pluginsDir, nil)
+	kapAssertVersion(t, h, "0.4.4-kimi.5")
+	codeRB, _, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	if codeRB != http.StatusBadRequest {
+		t.Fatalf("after rollback baseline should be restored (orphan 400 on strict fake), got %d", codeRB)
+	}
+	t.Log("in-process ApplyConfig rollback to v0.4.4-kimi.5 verified")
+}

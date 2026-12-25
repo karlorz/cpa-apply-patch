@@ -1,0 +1,114 @@
+name: ci
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: true
+      - name: Check formatting of changed Go sources
+        run: |
+          set -euo pipefail
+          out="$(gofmt -l main.go orphan_output_test.go)"
+          if [ -n "$out" ]; then
+            echo "gofmt required for: $out" >&2
+            exit 1
+          fi
+      - name: Unit tests (linux/arm64)
+        run: |
+          set -euo pipefail
+          go test -v -count=1 ./... 2>&1 | tee unit-test.log
+      - name: go vet
+        run: go vet ./...
+      - name: Build linux/arm64 c-shared plugin via Makefile
+        run: make build VERSION=0.4.4-kimi.6
+      - name: Verify ELF aarch64, C ABI exports, and record sha256
+        run: |
+          set -euo pipefail
+          SO="dist/cpa-apply-patch-v0.4.4-kimi.6.so"
+          python3 - "$SO" <<'PY'
+          import sys
+          data = open(sys.argv[1], "rb").read()
+          assert data[:6] == b"\x7fELF\x02\x01", "expected 64-bit little-endian ELF"
+          mach = int.from_bytes(data[18:20], "little")
+          assert mach == 183, f"expected EM_AARCH64 (183), got {mach}"
+          print(f"ELF OK: size={len(data)} machine={mach}")
+          PY
+          nm -D "$SO" | grep -E ' T (cliproxy_plugin_init|cliproxyPluginCall|cliproxyPluginFree|cliproxyPluginShutdown)$'
+          sha256sum "$SO" | tee "$SO.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpa-apply-patch-v0.4.4-kimi.6-linux-arm64
+          path: |
+            dist/cpa-apply-patch-v0.4.4-kimi.6.so
+            dist/cpa-apply-patch-v0.4.4-kimi.6.so.sha256
+            unit-test.log
+          if-no-files-found: error
+          retention-days: 14
+
+  fake-wire:
+    runs-on: ubuntu-24.04-arm
+    needs:
+      - unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpa-apply-patch-v0.4.4-kimi.6-linux-arm64
+          path: candidate
+      - name: Checkout baseline v0.4.4-kimi.5 source
+        uses: actions/checkout@v4
+        with:
+          ref: v0.4.4-kimi.5
+          path: baseline-src
+      - name: Build baseline v0.4.4-kimi.5 linux/arm64 .so
+        run: make -C baseline-src build VERSION=0.4.4-kimi.5
+      - name: Checkout exact host CPA v8.1.37-0
+        uses: actions/checkout@v4
+        with:
+          repository: karlorz/CLIProxyAPI
+          ref: v8.1.37-0
+          path: cpa-host
+      - name: Verify host commit and stage fake-wire harness
+        run: |
+          set -euo pipefail
+          HOST_SHA="$(git -C cpa-host rev-parse HEAD)"
+          test "$HOST_SHA" = "3e39a77c9fd2a018febe9c37abcf090ad4735dad"
+          cp ci/fakewire/kimi_orphan_fakewire_test.go.txt cpa-host/internal/pluginhost/zz_kap_kimi_orphan_fakewire_test.go
+      - name: Run fake-upstream final-wire harness on real pluginhost + KimiExecutor
+        run: |
+          set -euo pipefail
+          export CGO_ENABLED=1
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/cpa-apply-patch-v0.4.4-kimi.6.so"
+          export CPA_APPLY_PATCH_BASELINE_SO="$GITHUB_WORKSPACE/baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so"
+          cd cpa-host
+          go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiOrphanFakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-test.log"
+      - name: Record sha256 digests of candidate and baseline artifacts
+        run: |
+          set -euo pipefail
+          sha256sum \
+            candidate/cpa-apply-patch-v0.4.4-kimi.6.so \
+            baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so \
+            | tee artifact-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpa-apply-patch-fakewire-receipts
+          path: |
+            fakewire-test.log
+            artifact-sha256.txt
+          if-no-files-found: error
+          retention-days: 14

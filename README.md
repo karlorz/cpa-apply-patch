@@ -48,6 +48,7 @@ GPT 系模型走 CPA 原生路径,插件对它们**结构性零干预**:请求�
          backend_kimi: true
          models: ["*"]            # 为哪些模型桥接;支持前缀通配 claude*、grok*、kimi*
          tools: ["apply_patch", "exec"]   # 桥接哪些 freeform 工具;* = 全部 custom 工具
+         repair_orphan_tool_outputs: false  # 可选：仅 Kimi 路径把无 call_id 的 function_call_output 改为 user 消息（默认关闭）
    ```
 
    完整示例见 [`configs/cpa-config.example.yaml`](configs/cpa-config.example.yaml)。
