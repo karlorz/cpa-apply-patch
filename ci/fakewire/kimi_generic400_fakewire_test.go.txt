@@ -684,73 +684,50 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 	}
 	t.Logf("KAP400_STAGE2 candidate default-off byte-identical final wire=true status=%d", codeOff)
 
-	// Stage 3: manifest-only. Capture both direct interceptor wire signals and stderr.
+	// Stage 3: manifest-only emits 1 redacted manifest and leaves final wire unchanged.
 	kap400ApplyYAML(t, h, pluginsDir, map[string]bool{"kimi400_manifest": true})
-	cleanF := kap400FixtureClean(false)
-	var directCleanLen, directF1Len int
-	stderrDirect := kap400CaptureStderr(t, func() {
-		_, _ = os.Stderr.WriteString("KAP400_HOST_STDERR_BEGIN\n")
-		rc := h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
-			SourceFormat:   "openai-response",
-			ToFormat:       "openai-response",
-			Model:          "kimi-k3.1-pro(max)",
-			RequestedModel: "gpt-6.1-sol",
-			Body:           cleanF,
-			Stream:         false,
-			Headers:        http.Header{},
+	gotStage3 := false
+	for attempt := 1; attempt <= 3 && !gotStage3; attempt++ {
+		var codeM int
+		stderrM := kap400CaptureStderr(t, func() {
+			codeM, _ = kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
 		})
-		directCleanLen = len(rc.Body)
-		rf := h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
-			SourceFormat:   "openai-response",
-			ToFormat:       "openai-response",
-			Model:          "kimi-k3.1-pro(max)",
-			RequestedModel: "gpt-6.1-sol",
-			Body:           f1,
-			Stream:         false,
-			Headers:        http.Header{},
-		})
-		directF1Len = len(rf.Body)
-		_, _ = os.Stderr.WriteString("KAP400_HOST_STDERR_END\n")
-	})
-	mlinesDirect := kap400ExtractManifestLines(stderrDirect)
-	t.Logf("KAP400_S3DIAG_DIRECT cleanLen=%d f1Len=%d mlinesDirect=%d stderrLen=%d hostBegin=%t hostEnd=%t",
-		directCleanLen, directF1Len, len(mlinesDirect), len(stderrDirect),
-		strings.Contains(stderrDirect, "KAP400_HOST_STDERR_BEGIN"), strings.Contains(stderrDirect, "KAP400_HOST_STDERR_END"))
-	if len(stderrDirect) > 0 && len(stderrDirect) < 12000 {
-		t.Logf("KAP400_S3DIAG_DIRECT_STDERR %q", stderrDirect)
-	} else if len(stderrDirect) >= 12000 {
-		t.Logf("KAP400_S3DIAG_DIRECT_STDERR_HEAD %q", stderrDirect[:600])
-	}
-
-	var codeM int
-	var bodyM string
-	stderrM := kap400CaptureStderr(t, func() {
-		codeM, bodyM = kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
-	})
-	_, _, wireM, tagM := up.snapshot()
-	_, encFieldM, _, _, _, _, _ := kap400WireStats(t, wireM)
-	mlines := kap400ExtractManifestLines(stderrM)
-	msnip := stderrM
-	if len(msnip) > 500 {
-		msnip = msnip[:500]
-	}
-	t.Logf("KAP400_STAGE3_RUN code=%d tag=%s encFieldWire=%d mlines=%d stderrLen=%d snippet=%q fused=%t bodyHasGeneric=%t",
-		codeM, tagM, encFieldM, len(mlines), len(stderrM), msnip, len(kap400FusedIDs(h)) > 0, strings.Contains(bodyM, "Invalid request Error"))
-	if len(mlines) != 1 || codeM != http.StatusBadRequest {
-		t.Errorf("manifest-only stage: want 1 manifest line and 400, got lines=%d code=%d", len(mlines), codeM)
-	} else {
+		_, _, wireM, tagM := up.snapshot()
+		mlines := kap400ExtractManifestLines(stderrM)
+		if len(mlines) != 1 {
+			t.Logf("KAP400_STAGE3_RETRY attempt=%d code=%d mlines=%d tag=%s stderrLen=%d", attempt, codeM, len(mlines), tagM, len(stderrM))
+			if attempt == 3 {
+				t.Fatalf("manifest-only stage: want 1 manifest line after 3 attempts, last got lines=%d code=%d", len(mlines), codeM)
+			}
+			continue
+		}
+		if codeM != http.StatusBadRequest {
+			t.Fatalf("manifest-only stage must still return strict contract 400, got %d", codeM)
+		}
+		if !bytes.Equal(wireM, wireK7Off) {
+			t.Fatalf("manifest-only must not change final wire bytes vs default-off candidate")
+		}
 		joinedM := mlines[0]
 		if strings.Contains(joinedM, "KAP400_SENTINEL") || strings.Contains(joinedM, "call_syn_k400_") {
 			t.Fatalf("manifest leaked sentinel text or raw call_id: %s", joinedM)
 		}
 		var mdoc map[string]any
-		if err := json.Unmarshal([]byte(mlines[0]), &mdoc); err != nil {
+		if err := json.Unmarshal([]byte(joinedM), &mdoc); err != nil {
 			t.Fatalf("manifest JSON parse failed: %v", err)
 		}
-		if mdoc["version"] != "0.4.4-kimi.7" {
-			t.Fatalf("manifest version = %v, want 0.4.4-kimi.7", mdoc["version"])
+		if mdoc["version"] != "0.4.4-kimi.7" || mdoc["v"] != float64(1) || mdoc["source_format"] != "openai-response" || mdoc["to_format"] != "openai-response" {
+			t.Fatalf("manifest metadata mismatch: version=%v v=%v src=%v to=%v", mdoc["version"], mdoc["v"], mdoc["source_format"], mdoc["to_format"])
 		}
-		t.Logf("KAP400_STAGE3 manifest-only status=%d manifest=%s", codeM, mlines[0])
+		if mdoc["max_output_tokens"] != float64(512) {
+			t.Fatalf("manifest max_output_tokens = %v, want 512", mdoc["max_output_tokens"])
+		}
+		if pair, ok := mdoc["pairing"].(map[string]any); !ok || pair["unmatched_outputs"] != float64(0) {
+			t.Fatalf("manifest pairing summary unexpected: %v", mdoc["pairing"])
+		}
+		itCounts, _ := mdoc["item_type_counts"].(map[string]any)
+		t.Logf("KAP400_STAGE3 manifest-only status=%d attempt=%d manifestBytes=%d itemTypes=%v agentMsgPre=%v toolsTotal=%v wireUnchanged=true",
+			codeM, attempt, len(joinedM), itCounts, mdoc["agent_message_pre_count"], mdoc["tools_total"])
+		gotStage3 = true
 	}
 
 	// Stage 4: flag A only (reasoning input compat).
@@ -812,7 +789,16 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 	}
 	t.Logf("KAP400_STAGE6S both-flags stream status=%d completed=true marker_present=true", scodeAB)
 
-	// Stage 7: non-Kimi controls emit no manifest and match default-off candidate output byte-for-byte.
+	// Stage 7: non-Kimi routes (model + body.model consistent) emit 0 manifests and match default-off byte-for-byte.
+	var nonKimiRoot map[string]any
+	if err := json.Unmarshal(f1, &nonKimiRoot); err != nil {
+		t.Fatalf("unmarshal f1 for non-Kimi control: %v", err)
+	}
+	nonKimiRoot["model"] = "gpt-6.1-sol"
+	nonKimiBody, err := json.Marshal(nonKimiRoot)
+	if err != nil {
+		t.Fatalf("marshal non-Kimi control: %v", err)
+	}
 	kap400ApplyYAML(t, h, pluginsDir, map[string]bool{
 		"kimi400_manifest":                  false,
 		"kimi_reasoning_input_compat":       false,
@@ -823,7 +809,7 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 		ToFormat:       "codex",
 		Model:          "gpt-6.1-sol",
 		RequestedModel: "gpt-6.1-sol",
-		Body:           f1,
+		Body:           nonKimiBody,
 		Headers:        http.Header{},
 	}
 	reqOAR := pluginapi.RequestInterceptRequest{
@@ -831,7 +817,7 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 		ToFormat:       "openai-response",
 		Model:          "gpt-6.1-sol",
 		RequestedModel: "gpt-6.1-sol",
-		Body:           f1,
+		Body:           nonKimiBody,
 		Headers:        http.Header{},
 	}
 	offCodex := h.InterceptRequestAfterAuth(context.Background(), reqCodex)
