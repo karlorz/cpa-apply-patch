@@ -19,7 +19,7 @@ jobs:
       - name: Check formatting of changed Go sources
         run: |
           set -euo pipefail
-          out="$(gofmt -l main.go orphan_output_test.go)"
+          out="$(gofmt -l main.go kimi400.go orphan_output_test.go kimi400_test.go)"
           if [ -n "$out" ]; then
             echo "gofmt required for: $out" >&2
             exit 1
@@ -31,11 +31,11 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: Build linux/arm64 c-shared plugin via Makefile
-        run: make build VERSION=0.4.4-kimi.6
+        run: make build VERSION=0.4.4-kimi.7
       - name: Verify ELF aarch64, C ABI exports, and record sha256
         run: |
           set -euo pipefail
-          SO="dist/cpa-apply-patch-v0.4.4-kimi.6.so"
+          SO="dist/cpa-apply-patch-v0.4.4-kimi.7.so"
           python3 - "$SO" <<'PY'
           import sys
           data = open(sys.argv[1], "rb").read()
@@ -48,10 +48,10 @@ jobs:
           sha256sum "$SO" | tee "$SO.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.6-linux-arm64
+          name: cpa-apply-patch-v0.4.4-kimi.7-linux-arm64
           path: |
-            dist/cpa-apply-patch-v0.4.4-kimi.6.so
-            dist/cpa-apply-patch-v0.4.4-kimi.6.so.sha256
+            dist/cpa-apply-patch-v0.4.4-kimi.7.so
+            dist/cpa-apply-patch-v0.4.4-kimi.7.so.sha256
             unit-test.log
           if-no-files-found: error
           retention-days: 14
@@ -68,7 +68,7 @@ jobs:
           cache: true
       - uses: actions/download-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.6-linux-arm64
+          name: cpa-apply-patch-v0.4.4-kimi.7-linux-arm64
           path: candidate
       - name: Checkout baseline kimi.5 source (af60cb3, matches live Author metadata)
         uses: actions/checkout@v4
@@ -77,6 +77,13 @@ jobs:
           path: baseline-src
       - name: Build baseline v0.4.4-kimi.5 linux/arm64 .so
         run: make -C baseline-src build VERSION=0.4.4-kimi.5
+      - name: Checkout baseline kimi.6 source (c502c78, current live)
+        uses: actions/checkout@v4
+        with:
+          ref: c502c78efccb1a5e28840d4345575cac5ef9ee5d
+          path: baseline-kimi6-src
+      - name: Build baseline v0.4.4-kimi.6 linux/arm64 .so
+        run: make -C baseline-kimi6-src build VERSION=0.4.4-kimi.6
       - name: Checkout exact host CPA v8.1.37-0
         uses: actions/checkout@v4
         with:
@@ -89,22 +96,32 @@ jobs:
           HOST_SHA="$(git -C cpa-host rev-parse HEAD)"
           test "$HOST_SHA" = "3e39a77c9fd2a018febe9c37abcf090ad4735dad"
           cp ci/fakewire/kimi_orphan_fakewire_test.go.txt cpa-host/internal/pluginhost/zz_kap_kimi_orphan_fakewire_test.go
+          cp ci/fakewire/kimi_generic400_fakewire_test.go.txt cpa-host/internal/pluginhost/zz_kap400_kimi_generic400_fakewire_test.go
       - name: Run fake-upstream final-wire harness on real pluginhost + KimiExecutor
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
-          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.6.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.7.so"
           export CPA_APPLY_PATCH_BASELINE_SO="$GITHUB_WORKSPACE/baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so"
-          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.6.so.sha256)
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.7.so.sha256)
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiOrphanFakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-test.log"
+      - name: Run generic-400 Kimi strict-contract fake-wire harness
+        run: |
+          set -euo pipefail
+          export CGO_ENABLED=1
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.7.so"
+          export CPA_APPLY_PATCH_KIMI6_SO="$GITHUB_WORKSPACE/baseline-kimi6-src/dist/cpa-apply-patch-v0.4.4-kimi.6.so"
+          cd cpa-host
+          go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiGeneric400FakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-400-test.log"
       - name: Record sha256 digests of candidate and baseline artifacts
         if: always()
         run: |
           set -euo pipefail
           sha256sum \
-            candidate/dist/cpa-apply-patch-v0.4.4-kimi.6.so \
+            candidate/dist/cpa-apply-patch-v0.4.4-kimi.7.so \
             baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so \
+            baseline-kimi6-src/dist/cpa-apply-patch-v0.4.4-kimi.6.so \
             | tee artifact-sha256.txt
       - uses: actions/upload-artifact@v4
         if: always()
@@ -112,6 +129,7 @@ jobs:
           name: cpa-apply-patch-fakewire-receipts
           path: |
             fakewire-test.log
+            fakewire-400-test.log
             artifact-sha256.txt
           if-no-files-found: error
           retention-days: 14

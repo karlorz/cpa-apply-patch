@@ -1,0 +1,798 @@
+//go:build cpa_fakewire_harness
+
+package pluginhost_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+	executor "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
+	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
+	"gopkg.in/yaml.v3"
+)
+
+// Offline fake-upstream harness for item #202 generic Kimi 400 compatibility
+// diagnostics and candidate repairs. The fake upstream models Kimi's published
+// /v1/responses input content-part schema (ResponsesInputContentPart only
+// input_text/input_image/output_text; reasoning content must be array if present
+// and non-null) and ResponsesTool contract. Offline 400s here model that contract;
+// live Kimi rejection is verified separately by the bounded live diagnostic gate.
+
+const kap400AdditionalToolsJSON = `{"type":"additional_tools","id":"at_synth_k400","role":"developer","tools":[{"type":"namespace","name":"functions","description":"d","tools":[{"type":"custom","name":"exec","description":"d","format":{"type":"grammar","syntax":"lark","definition":"start: /.+/"}},{"type":"function","name":"wait","description":"d","strict":false,"parameters":{"type":"object","properties":{"cell_id":{"type":"string","description":"d"},"max_tokens":{"type":"number","description":"d"},"terminate":{"type":"boolean","description":"d"},"yield_time_ms":{"type":"number","description":"d"}},"required":["cell_id"],"additionalProperties":false}},{"type":"function","name":"request_user_input_async","description":"d","strict":false,"parameters":{"type":"object","properties":{"questions":{"type":"array","description":"d","items":{"type":"object","properties":{"options":{"type":"array","description":"d","items":{"type":"string"},"minItems":1},"title":{"type":"string","description":"d"}},"required":["title"],"additionalProperties":false},"minItems":1}},"required":["questions"],"additionalProperties":false}},{"type":"function","name":"list_agent_models","description":"d","strict":false,"parameters":{"type":"object","properties":{},"additionalProperties":false}}]},{"type":"namespace","name":"clock","description":"d","tools":[{"type":"function","name":"sleep","description":"d","strict":false,"parameters":{"type":"object","properties":{"duration_ms":{"type":"number","description":"d"}},"required":["duration_ms"],"additionalProperties":false}}]},{"type":"namespace","name":"agents","description":"d","tools":[{"type":"function","name":"followup_task","description":"d","strict":false,"parameters":{"type":"object","properties":{"message":{"type":"string","description":"d","encrypted":true},"target":{"type":"string","description":"d"}},"required":["target","message"],"additionalProperties":false}},{"type":"function","name":"interrupt_agent","description":"d","strict":false,"parameters":{"type":"object","properties":{"target":{"type":"string","description":"d"}},"required":["target"],"additionalProperties":false}},{"type":"function","name":"list_agents","description":"d","strict":false,"parameters":{"type":"object","properties":{"path_prefix":{"type":"string","description":"d"}},"additionalProperties":false}},{"type":"function","name":"send_message","description":"d","strict":false,"parameters":{"type":"object","properties":{"message":{"type":"string","description":"d","encrypted":true},"target":{"type":"string","description":"d"}},"required":["target","message"],"additionalProperties":false}},{"type":"function","name":"spawn_agent","description":"d","strict":false,"parameters":{"type":"object","properties":{"fork_turns":{"type":"string","description":"d"},"message":{"type":"string","description":"d","encrypted":true},"model":{"type":"string","description":"d"},"reasoning_effort":{"type":"string","description":"d"},"task_name":{"type":"string","description":"d"}},"required":["task_name","message"],"additionalProperties":false}},{"type":"function","name":"wait_agent","description":"d","strict":false,"parameters":{"type":"object","properties":{"timeout_ms":{"type":"number","description":"d"}},"additionalProperties":false}}]}]}`
+
+type kap400FakeUpstream struct {
+	mu          sync.Mutex
+	lastBody    []byte
+	requests    int
+	statusCodes []int
+	lastFailTag string
+}
+
+func (u *kap400FakeUpstream) snapshot() (int, []int, []byte, string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	codes := append([]int(nil), u.statusCodes...)
+	return u.requests, codes, append([]byte(nil), u.lastBody...), u.lastFailTag
+}
+
+func kap400IsStringPart(p map[string]any, key string) bool {
+	_, ok := p[key].(string)
+	return ok
+}
+
+func kap400ValidateContentParts(arr []any) string {
+	for _, raw := range arr {
+		p, ok := raw.(map[string]any)
+		if !ok {
+			return "nonobject_content_part"
+		}
+		typ, _ := p["type"].(string)
+		switch typ {
+		case "input_text", "output_text":
+			if !kap400IsStringPart(p, "text") {
+				return "nonstring_text_part"
+			}
+		case "input_image":
+			if !kap400IsStringPart(p, "image_url") {
+				return "missing_image_url"
+			}
+		default:
+			return "unsupported_content_part_type:" + typ
+		}
+	}
+	return ""
+}
+
+func kap400ValidateTools(arr []any, insideNamespace bool) string {
+	for _, raw := range arr {
+		tl, ok := raw.(map[string]any)
+		if !ok {
+			return "nonobject_tool"
+		}
+		tt, _ := tl["type"].(string)
+		switch tt {
+		case "function":
+			if _, ok := tl["name"].(string); !ok {
+				return "function_missing_name"
+			}
+		case "custom":
+			name, _ := tl["name"].(string)
+			if name != "apply_patch" {
+				return "unsupported_custom_tool:" + name
+			}
+		case "namespace":
+			if insideNamespace {
+				return "nested_namespace_in_namespace"
+			}
+			sub, ok := tl["tools"].([]any)
+			if !ok {
+				return "namespace_missing_tools"
+			}
+			if tag := kap400ValidateTools(sub, true); tag != "" {
+				return tag
+			}
+		case "web_search":
+			if _, bad := tl["search_context_size"]; bad {
+				return "web_search_unsupported_search_context_size"
+			}
+		default:
+			return "unsupported_tool_type:" + tt
+		}
+	}
+	return ""
+}
+
+func kap400NewContractKimiServer(u *kap400FakeUpstream) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/responses" {
+			http.NotFound(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "read error", http.StatusBadRequest)
+			return
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(body, &doc); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+
+		schemaFailTag := ""
+		pairFailTag := ""
+		seenCallIDs := map[string]bool{}
+		if rawTools, ok := doc["tools"].([]any); ok {
+			if tag := kap400ValidateTools(rawTools, false); tag != "" {
+				schemaFailTag = "tools." + tag
+			}
+		}
+		if rawInput, ok := doc["input"].([]any); ok {
+			for _, raw := range rawInput {
+				if schemaFailTag != "" || pairFailTag != "" {
+					break
+				}
+				item, ok := raw.(map[string]any)
+				if !ok {
+					schemaFailTag = "nonobject_input_item"
+					break
+				}
+				typ, _ := item["type"].(string)
+				switch typ {
+				case "message":
+					if c, isArr := item["content"].([]any); isArr {
+						if tag := kap400ValidateContentParts(c); tag != "" {
+							schemaFailTag = "message.content." + tag
+						}
+					}
+				case "reasoning":
+					// Kimi ResponsesReasoningItem content: when present must be array (not explicit null).
+					if v, exists := item["content"]; exists && v == nil {
+						schemaFailTag = "reasoning.null_content"
+					}
+				case "function_call", "custom_tool_call":
+					cid, _ := item["call_id"].(string)
+					if strings.TrimSpace(cid) != "" {
+						seenCallIDs[cid] = true
+					}
+				case "function_call_output", "custom_tool_call_output":
+					cid, _ := item["call_id"].(string)
+					cid = strings.TrimSpace(cid)
+					if cid == "" || !seenCallIDs[cid] {
+						pairFailTag = "orphan_or_unmatched_call_id"
+					} else if o, isArr := item["output"].([]any); isArr {
+						if tag := kap400ValidateContentParts(o); tag != "" {
+							schemaFailTag = "output." + tag
+						}
+					}
+				case "additional_tools":
+					if sub, ok := item["tools"].([]any); ok {
+						if tag := kap400ValidateTools(sub, false); tag != "" {
+							schemaFailTag = "additional_tools." + tag
+						}
+					}
+				case "web_search_call":
+					// allowed history item per Kimi schema
+				default:
+					schemaFailTag = "unsupported_input_type:" + typ
+				}
+			}
+		}
+
+		failTag := schemaFailTag
+		if failTag == "" {
+			failTag = pairFailTag
+		}
+		errMsg := ""
+		if failTag != "" {
+			if pairFailTag != "" && schemaFailTag == "" {
+				errMsg = "Invalid request: tool_call_id  is not found"
+			} else {
+				errMsg = "Invalid request Error"
+			}
+		}
+
+		u.mu.Lock()
+		u.requests++
+		u.lastBody = append([]byte(nil), body...)
+		if errMsg != "" {
+			u.statusCodes = append(u.statusCodes, http.StatusBadRequest)
+		} else {
+			u.statusCodes = append(u.statusCodes, http.StatusOK)
+		}
+		u.lastFailTag = failTag
+		u.mu.Unlock()
+
+		if errMsg != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]any{"message": errMsg, "type": "invalid_request_error"},
+			})
+			return
+		}
+		isStream, _ := doc["stream"].(bool)
+		if isStream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.WriteHeader(http.StatusOK)
+			frames := []string{
+				"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_kap400_1\",\"object\":\"response\",\"status\":\"in_progress\",\"model\":\"k3.1-pro\"}}\n\n",
+				"event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg_kap400_1\",\"output_index\":0,\"content_index\":0,\"delta\":\"KIMI400_FIXTURE_OK\"}\n\n",
+				"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_kap400_1\",\"object\":\"response\",\"status\":\"completed\",\"model\":\"k3.1-pro\",\"output\":[{\"type\":\"message\",\"id\":\"msg_kap400_1\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"KIMI400_FIXTURE_OK\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":5,\"output_tokens\":4,\"total_tokens\":9}}}\n\n",
+			}
+
+			for _, f := range frames {
+				_, _ = io.WriteString(w, f)
+			}
+			if fl, ok := w.(http.Flusher); ok {
+				fl.Flush()
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"id":"resp_kap400_1","object":"response","created_at":1798200000,"status":"completed","model":"k3.1-pro","output":[{"type":"message","id":"msg_kap400_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"KIMI400_FIXTURE_OK","annotations":[]}]}],"usage":{"input_tokens":5,"output_tokens":4,"total_tokens":9}}`)
+	}))
+}
+
+func kap400WritePluginFile(t *testing.T, dst, src string) {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read plugin .so %s: %v", src, err)
+	}
+	if len(data) < 64 || string(data[:4]) != "\x7fELF" {
+		t.Fatalf("%s is not ELF", src)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatalf("mkdir plugin dir: %v", err)
+	}
+	if err := os.WriteFile(dst, data, 0o755); err != nil {
+		t.Fatalf("write plugin .so %s: %v", dst, err)
+	}
+}
+
+func kap400ApplyYAML(t *testing.T, h *pluginhost.Host, pluginsDir string, extra map[string]bool) {
+	t.Helper()
+	lines := []string{
+		"plugins:",
+		"  enabled: true",
+		fmt.Sprintf("  dir: %q", pluginsDir),
+		"  configs:",
+		"    cpa-apply-patch:",
+		"      enabled: true",
+		"      backend_claude: true",
+		"      backend_xai: true",
+		"      backend_kimi: true",
+		`      models: ["*"]`,
+		`      tools: ["apply_patch", "exec"]`,
+		"      repair_orphan_tool_outputs: true",
+	}
+	keys := make([]string, 0, len(extra))
+	for k := range extra {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		lines = append(lines, fmt.Sprintf("      %s: %t", k, extra[k]))
+	}
+	cfg := &config.Config{}
+	if err := yaml.Unmarshal([]byte(strings.Join(lines, "\n")+"\n"), cfg); err != nil {
+		t.Fatalf("yaml unmarshal config: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	h.ApplyConfig(ctx, cfg)
+}
+
+func kap400AssertVersion(t *testing.T, h *pluginhost.Host, want string) {
+	t.Helper()
+	if !h.PluginLoaded("cpa-apply-patch") {
+		t.Fatalf("cpa-apply-patch not loaded; want version %s", want)
+	}
+	found := false
+	for _, info := range h.RegisteredPlugins() {
+		if info.ID != "cpa-apply-patch" {
+			continue
+		}
+		found = true
+		if info.Metadata.Version != want {
+			t.Fatalf("plugin version = %q, want %q", info.Metadata.Version, want)
+		}
+		if info.Fused {
+			t.Fatalf("plugin is fused (want version %s)", want)
+		}
+		t.Logf("KAP400_STAGE_PLUGIN version=%s artifact_sha256=%s fused=%t", info.Metadata.Version, info.ArtifactSHA256, info.Fused)
+	}
+	if !found {
+		t.Fatalf("cpa-apply-patch missing from RegisteredPlugins")
+	}
+}
+
+func kap400AfterAuthBody(h *pluginhost.Host, model, requestedModel string, payload []byte, stream bool) []byte {
+	ex := executor.NewKimiExecutor(&config.Config{})
+	opts := cliproxyexecutor.Options{SourceFormat: sdktranslator.FormatOpenAIResponse, Stream: stream, Headers: http.Header{}}
+	toFormat := ex.RequestToFormat(cliproxyexecutor.Request{Model: model, Payload: payload}, opts).String()
+	resp := h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
+		SourceFormat:   sdktranslator.FormatOpenAIResponse.String(),
+		ToFormat:       toFormat,
+		Model:          model,
+		RequestedModel: requestedModel,
+		Stream:         stream,
+		Headers:        http.Header{},
+		Body:           payload,
+	})
+	if len(resp.Body) > 0 {
+		return resp.Body
+	}
+	return payload
+}
+
+func kap400RunNonStream(baseURL string, h *pluginhost.Host, model, requestedModel string, payload []byte) (int, string) {
+	afterBody := kap400AfterAuthBody(h, model, requestedModel, payload, false)
+	auth := &cliproxyauth.Auth{
+		ID:       "kap400-fake-kimi",
+		Provider: "kimi",
+		Metadata: map[string]any{"access_token": "synthetic-offline-token"},
+		Attributes: map[string]string{
+			"base_url": baseURL,
+		},
+	}
+	ex := executor.NewKimiExecutor(&config.Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	opts := cliproxyexecutor.Options{
+		SourceFormat:    sdktranslator.FormatOpenAIResponse,
+		Stream:          false,
+		OriginalRequest: afterBody,
+		Headers:         http.Header{},
+	}
+	resp, err := ex.Execute(ctx, auth, cliproxyexecutor.Request{
+		Model:   model,
+		Payload: afterBody,
+		Format:  sdktranslator.FormatOpenAIResponse,
+	}, opts)
+	if err != nil {
+		if se, ok := err.(interface{ StatusCode() int }); ok {
+			return se.StatusCode(), err.Error()
+		}
+		return -1, err.Error()
+	}
+	return http.StatusOK, string(resp.Payload)
+}
+
+func kap400RunStream(baseURL string, h *pluginhost.Host, model, requestedModel string, payload []byte) (int, string) {
+	afterBody := kap400AfterAuthBody(h, model, requestedModel, payload, true)
+	auth := &cliproxyauth.Auth{
+		ID:         "kap400-fake-kimi",
+		Provider:   "kimi",
+		Metadata:   map[string]any{"access_token": "synthetic-offline-token"},
+		Attributes: map[string]string{"base_url": baseURL},
+	}
+	ex := executor.NewKimiExecutor(&config.Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	opts := cliproxyexecutor.Options{
+		SourceFormat:    sdktranslator.FormatOpenAIResponse,
+		Stream:          true,
+		OriginalRequest: afterBody,
+		Headers:         http.Header{},
+	}
+	res, err := ex.ExecuteStream(ctx, auth, cliproxyexecutor.Request{
+		Model:   model,
+		Payload: afterBody,
+		Format:  sdktranslator.FormatOpenAIResponse,
+	}, opts)
+	if err != nil {
+		if se, ok := err.(interface{ StatusCode() int }); ok {
+			return se.StatusCode(), err.Error()
+		}
+		return -1, err.Error()
+	}
+	var buf bytes.Buffer
+	for ch := range res.Chunks {
+		if ch.Err != nil {
+			if se, ok := ch.Err.(interface{ StatusCode() int }); ok {
+				return se.StatusCode(), ch.Err.Error()
+			}
+			return -1, ch.Err.Error()
+		}
+		buf.Write(ch.Payload)
+	}
+	return http.StatusOK, buf.String()
+}
+
+func kap400CaptureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	tmp, err := os.CreateTemp(t.TempDir(), "k400-stderr")
+	if err != nil {
+		t.Fatalf("create temp stderr file: %v", err)
+	}
+	oldFd, err := syscall.Dup(int(os.Stderr.Fd()))
+	if err != nil {
+		_ = tmp.Close()
+		t.Fatalf("dup stderr fd: %v", err)
+	}
+	if err := syscall.Dup2(int(tmp.Fd()), int(os.Stderr.Fd())); err != nil {
+		syscall.Close(oldFd)
+		_ = tmp.Close()
+		t.Fatalf("dup2 stderr: %v", err)
+	}
+	restored := false
+	defer func() {
+		if !restored {
+			_ = syscall.Dup2(oldFd, int(os.Stderr.Fd()))
+			syscall.Close(oldFd)
+		}
+		_ = tmp.Close()
+	}()
+
+	fn()
+	_ = tmp.Sync()
+	_ = syscall.Dup2(oldFd, int(os.Stderr.Fd()))
+	syscall.Close(oldFd)
+	restored = true
+	data, err := os.ReadFile(tmp.Name())
+	if err != nil {
+		t.Fatalf("read captured stderr: %v", err)
+	}
+	return string(data)
+}
+
+func kap400ExtractManifestLines(stderrText string) []string {
+	const marker = "[cpa-apply-patch] kimi400_manifest "
+	var out []string
+	for _, ln := range strings.Split(stderrText, "\n") {
+		if i := strings.Index(ln, marker); i >= 0 {
+			out = append(out, ln[i+len(marker):])
+		}
+	}
+	return out
+}
+
+func kap400FixtureA(stream bool) []byte {
+	var addTools map[string]any
+	if err := json.Unmarshal([]byte(kap400AdditionalToolsJSON), &addTools); err != nil {
+		panic(err)
+	}
+	input := []any{
+		addTools,
+		map[string]any{"type": "message", "role": "user", "content": []any{map[string]any{"type": "input_text", "text": "Synthetic Kimi 400 fixture. Reply with exactly KIMI400_FIXTURE_OK."}}},
+		map[string]any{"type": "reasoning", "id": "rs_s1", "content": nil, "encrypted_content": strings.Repeat("Z", 3800), "summary": []any{map[string]any{"type": "summary_text", "text": "KAP400_SENTINEL_SUMMARY_ONE"}}},
+		map[string]any{"type": "custom_tool_call", "id": "ctc_s1", "call_id": "call_syn_k400_1", "name": "exec", "namespace": "functions", "input": "*** Begin Patch\n*** End Patch", "status": "completed"},
+		map[string]any{"type": "custom_tool_call_output", "id": "ctco_s1", "call_id": "call_syn_k400_1", "output": []any{map[string]any{"type": "input_text", "text": "KAP400_SENTINEL_TOOL_OUT"}}},
+		map[string]any{"type": "function_call", "id": "fc_s2", "call_id": "call_syn_k400_2", "name": "spawn_agent", "namespace": "agents", "arguments": "{\"task_name\":\"synth\"}", "status": "completed"},
+		map[string]any{"type": "function_call_output", "id": "fco_s2", "call_id": "call_syn_k400_2", "namespace": "agents", "output": "KAP400_SENTINEL_AGENT_OUT"},
+		map[string]any{"type": "function_call", "id": "fc_s3", "call_id": "call_syn_k400_3", "name": "wait", "arguments": "{\"cell_id\":\"synth\"}", "status": "completed"},
+		map[string]any{"type": "function_call_output", "id": "fco_s3", "call_id": "call_syn_k400_3", "output": []any{map[string]any{"type": "input_image", "image_url": "data:image/png;base64,AAAA", "detail": "original"}}},
+		map[string]any{"type": "function_call_output", "id": "fco_orphan_k400", "name": "codex_app", "output": "KAP400_SENTINEL_ORPHAN_OUT"},
+		map[string]any{"type": "agent_message", "id": "am_s1", "author": "agent_a", "recipient": "agent_b", "content": []any{map[string]any{"type": "input_text", "text": "KAP400_SENTINEL_AGENT_TEXT_1"}, map[string]any{"type": "encrypted_content", "encrypted_content": strings.Repeat("e", 3000)}}},
+		map[string]any{"type": "agent_message", "id": "am_s2", "author": "agent_c", "recipient": "agent_d", "content": []any{map[string]any{"type": "input_text", "text": "KAP400_SENTINEL_AGENT_TEXT_2"}}},
+	}
+	root := map[string]any{
+		"model":               "kimi-k3.1-pro(max)",
+		"input":               input,
+		"stream":              stream,
+		"store":               false,
+		"max_output_tokens":   512,
+		"include":             []string{"reasoning.encrypted_content"},
+		"parallel_tool_calls": false,
+		"tool_choice":         "auto",
+		"reasoning":           map[string]any{"effort": "high", "context": "all_turns"},
+		"text":                map[string]any{"verbosity": "low"},
+	}
+	b, err := json.Marshal(root)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func kap400FixtureClean(stream bool) []byte {
+	root := map[string]any{
+		"model":             "kimi-k3.1-pro(max)",
+		"stream":            stream,
+		"store":             false,
+		"max_output_tokens": 512,
+		"input": []any{
+			map[string]any{"type": "message", "role": "user", "content": []any{map[string]any{"type": "input_text", "text": "Synthetic paired control. Reply with exactly KIMI400_FIXTURE_OK."}}},
+		},
+	}
+	b, err := json.Marshal(root)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func kap400WireStats(t *testing.T, wire []byte) (encPartInContent int, encFieldInReasoning int, nullContentInReasoning int, missingCallIDOut int, agentText1 bool, agentText2 bool, hasOrphanUserText bool) {
+	t.Helper()
+	var root map[string]any
+	if err := json.Unmarshal(wire, &root); err != nil {
+		t.Fatalf("wire not JSON: %v", err)
+	}
+	items, _ := root["input"].([]any)
+	for _, raw := range items {
+		it, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		typ, _ := it["type"].(string)
+		if c, isArr := it["content"].([]any); isArr {
+			for _, pr := range c {
+				if pm, ok := pr.(map[string]any); ok {
+					pt, _ := pm["type"].(string)
+					if pt == "encrypted_content" {
+						encPartInContent++
+					}
+					if txt, ok := pm["text"].(string); ok {
+						if strings.Contains(txt, "KAP400_SENTINEL_AGENT_TEXT_1") {
+							agentText1 = true
+						}
+						if strings.Contains(txt, "KAP400_SENTINEL_AGENT_TEXT_2") {
+							agentText2 = true
+						}
+						if strings.Contains(txt, "KAP400_SENTINEL_ORPHAN_OUT") && strings.Contains(txt, "Tool output from ") {
+							hasOrphanUserText = true
+						}
+					}
+				}
+			}
+		}
+		if typ == "reasoning" {
+			if _, exists := it["encrypted_content"]; exists {
+				encFieldInReasoning++
+			}
+			if v, exists := it["content"]; exists && v == nil {
+				nullContentInReasoning++
+			}
+		}
+		if typ == "function_call_output" || typ == "custom_tool_call_output" {
+			cid, _ := it["call_id"].(string)
+			if strings.TrimSpace(cid) == "" {
+				missingCallIDOut++
+			}
+		}
+	}
+	return
+}
+
+func kap400LogWireManifest(t *testing.T, label string, wire []byte) {
+	t.Helper()
+	var root map[string]any
+	if err := json.Unmarshal(wire, &root); err != nil {
+		t.Fatalf("wire not JSON for manifest: %v", err)
+	}
+	topSizes := map[string]int{}
+	for k, v := range root {
+		b, _ := json.Marshal(v)
+		topSizes[k] = len(b)
+	}
+	summary := map[string]any{
+		"label":         label,
+		"wire_bytes":    len(wire),
+		"top_keys_size": topSizes,
+		"model_is_k31":  strings.Contains(fmt.Sprint(root["model"]), "k3.1"),
+		"stream":        root["stream"],
+	}
+	if r, ok := root["reasoning"].(map[string]any); ok {
+		rkeys := make([]string, 0, len(r))
+		for k := range r {
+			rkeys = append(rkeys, k)
+		}
+		sort.Strings(rkeys)
+		eff, _ := r["effort"].(string)
+		summary["reasoning_keys"] = rkeys
+		summary["reasoning_effort"] = eff
+	}
+	encPart, encField, nullContent, missingOut, _, _, hasOrphanMsg := kap400WireStats(t, wire)
+	summary["enc_part_in_content"] = encPart
+	summary["enc_field_in_reasoning"] = encField
+	summary["null_content_in_reasoning"] = nullContent
+	summary["missing_call_id_outputs"] = missingOut
+	summary["has_orphan_user_message"] = hasOrphanMsg
+	encBytes, _ := json.Marshal(summary)
+	t.Logf("KAP400_WIRE_MANIFEST %s", string(encBytes))
+	if strings.Contains(string(encBytes), "KAP400_SENTINEL") || strings.Contains(string(encBytes), "call_syn_k400_") {
+		t.Fatalf("wire manifest leaked sentinel or call_id: %s", string(encBytes))
+	}
+}
+
+func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
+	candPath := os.Getenv("CPA_APPLY_PATCH_CANDIDATE_SO")
+	k6Path := os.Getenv("CPA_APPLY_PATCH_KIMI6_SO")
+	if candPath == "" || k6Path == "" {
+		t.Fatal("CPA_APPLY_PATCH_CANDIDATE_SO and CPA_APPLY_PATCH_KIMI6_SO must be set")
+	}
+
+	up := &kap400FakeUpstream{}
+	srv := kap400NewContractKimiServer(up)
+	defer srv.Close()
+
+	pluginsDir := t.TempDir()
+	pdir := filepath.Join(pluginsDir, "linux", "arm64")
+	k6File := filepath.Join(pdir, "cpa-apply-patch-v0.4.4-kimi.6.so")
+	k7File := filepath.Join(pdir, "cpa-apply-patch-v0.4.4-kimi.7.so")
+
+	h := pluginhost.New()
+	t.Cleanup(h.ShutdownAll)
+
+	// Stage 1: exact live kimi.6 binary + live config (all new flags absent).
+	kap400WritePluginFile(t, k6File, k6Path)
+	kap400ApplyYAML(t, h, pluginsDir, nil)
+	kap400AssertVersion(t, h, "0.4.4-kimi.6")
+
+	f1 := kap400FixtureA(false)
+	code1, body1 := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	_, _, wireKimi6, tag1 := up.snapshot()
+	t.Logf("KAP400_STAGE1 kimi.6 F1 status=%d fail_tag=%s err_len=%d has_generic_msg=%t", code1, tag1, len(body1), strings.Contains(body1, "Invalid request Error"))
+	kap400LogWireManifest(t, "stage1_kimi6_F1", wireKimi6)
+	if code1 != http.StatusBadRequest || !strings.Contains(body1, "Invalid request Error") {
+		t.Fatalf("stage1 baseline must return generic 400 on strict contract server, got %d %s", code1, body1)
+	}
+	encPart1, encField1, nullContent1, missingOut1, _, agentText2_1, orphanMsg1 := kap400WireStats(t, wireKimi6)
+	if encPart1 != 1 || encField1 == 0 || nullContent1 == 0 || missingOut1 != 0 || !agentText2_1 || !orphanMsg1 {
+		t.Fatalf("stage1 wire stats mismatch: encPart=%d encField=%d nullContent=%d missingOut=%d agentText2=%t orphanMsg=%t",
+			encPart1, encField1, nullContent1, missingOut1, agentText2_1, orphanMsg1)
+	}
+
+	ccode, cbody := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", kap400FixtureClean(false))
+	if ccode != http.StatusOK || !strings.Contains(cbody, "KIMI400_FIXTURE_OK") {
+		t.Fatalf("clean paired control on baseline kimi.6 must pass 200 with marker, got %d %s", ccode, cbody)
+	}
+
+	// Stage 2: hot-swap .so to candidate kimi.7 with all new flags ABSENT (default-off neutrality).
+	if err := os.Rename(k6File, k6File+".bak-pre-kimi.7"); err != nil {
+		t.Fatalf("rename kimi.6 .so: %v", err)
+	}
+	kap400WritePluginFile(t, k7File, candPath)
+	kap400ApplyYAML(t, h, pluginsDir, nil)
+	kap400AssertVersion(t, h, "0.4.4-kimi.7")
+	codeOff, _ := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	_, _, wireK7Off, _ := up.snapshot()
+	if codeOff != http.StatusBadRequest || !bytes.Equal(wireK7Off, wireKimi6) {
+		t.Fatalf("default-off candidate must be byte-identical on wire to kimi.6: code=%d equal=%t", codeOff, bytes.Equal(wireK7Off, wireKimi6))
+	}
+	t.Logf("KAP400_STAGE2 candidate default-off byte-identical final wire=true status=%d", codeOff)
+
+	// Stage 3: manifest flag only -> same status 400, manifest emitted with accurate counts and zero content leak.
+	var codeM int
+	stderrM := kap400CaptureStderr(t, func() {
+		codeM, _ = kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	})
+	mlines := kap400ExtractManifestLines(stderrM)
+	if len(mlines) != 1 || codeM != http.StatusBadRequest {
+		t.Fatalf("manifest-only stage: want 1 manifest line and 400, got lines=%d code=%d", len(mlines), codeM)
+	}
+	joinedM := mlines[0]
+	if strings.Contains(joinedM, "KAP400_SENTINEL") || strings.Contains(joinedM, "call_syn_k400_") {
+		t.Fatalf("manifest leaked sentinel text or raw call_id: %s", joinedM)
+	}
+	var mdoc map[string]any
+	if err := json.Unmarshal([]byte(mlines[0]), &mdoc); err != nil {
+		t.Fatalf("manifest JSON parse failed: %v", err)
+	}
+	t.Logf("KAP400_STAGE3 manifest-only status=%d manifest=%s", codeM, mlines[0])
+
+	// Stage 4: flag A only (reasoning input compat).
+	kap400ApplyYAML(t, h, pluginsDir, map[string]bool{"kimi400_manifest": true, "kimi_reasoning_input_compat": true})
+	codeA, _ := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	_, _, wireA, tagA := up.snapshot()
+	encPartA, encFieldA, nullContentA, _, _, _, _ := kap400WireStats(t, wireA)
+	kap400LogWireManifest(t, "stage4_flagA_only_F1", wireA)
+	t.Logf("KAP400_STAGE4 flagA-only status=%d fail_tag=%s wire_enc_part=%d wire_enc_reasoning=%d wire_null_content=%d", codeA, tagA, encPartA, encFieldA, nullContentA)
+	if encFieldA != 0 || nullContentA != 0 || encPartA != 1 || codeA != http.StatusBadRequest {
+		t.Fatalf("flagA-only ablation mismatch: code=%d encField=%d nullContent=%d encPart=%d", codeA, encFieldA, nullContentA, encPartA)
+	}
+
+	// Stage 5: flag B only (agent_message content compat).
+	kap400ApplyYAML(t, h, pluginsDir, map[string]bool{"kimi400_manifest": true, "kimi_agent_message_content_compat": true})
+	codeB, _ := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	_, _, wireB, tagB := up.snapshot()
+	encPartB, encFieldB, nullContentB, _, agentText1B, agentText2B, _ := kap400WireStats(t, wireB)
+	kap400LogWireManifest(t, "stage5_flagB_only_F1", wireB)
+	t.Logf("KAP400_STAGE5 flagB-only status=%d fail_tag=%s wire_enc_part=%d wire_enc_reasoning=%d wire_null_content=%d", codeB, tagB, encPartB, encFieldB, nullContentB)
+	if encPartB != 0 || !agentText1B || !agentText2B {
+		t.Fatalf("flagB must remove encrypted_content parts and preserve agent text: code=%d encPart=%d t1=%t t2=%t", codeB, encPartB, agentText1B, agentText2B)
+	}
+	if codeB != http.StatusBadRequest || encFieldB == 0 || nullContentB == 0 {
+		t.Fatalf("flagB-only on strict model should still 400 on reasoning fields: code=%d encField=%d nullContent=%d", codeB, encFieldB, nullContentB)
+	}
+
+	// Stage 6: BOTH repair flags A+B + manifest -> 200 completed + marker, non-stream and stream.
+	kap400ApplyYAML(t, h, pluginsDir, map[string]bool{
+		"kimi400_manifest":                  true,
+		"kimi_reasoning_input_compat":       true,
+		"kimi_agent_message_content_compat": true,
+	})
+	codeAB, bodyAB := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	_, _, wireAB, tagAB := up.snapshot()
+	kap400LogWireManifest(t, "stage6_both_flags_F1", wireAB)
+	encPartAB, encFieldAB, nullContentAB, missingOutAB, at1, at2, orphanMsgAB := kap400WireStats(t, wireAB)
+	if codeAB != http.StatusOK || !strings.Contains(bodyAB, "KIMI400_FIXTURE_OK") {
+		t.Fatalf("both flags F1 must return 200 with KIMI400_FIXTURE_OK marker, got %d fail_tag=%s body=%s", codeAB, tagAB, bodyAB)
+	}
+	if encPartAB != 0 || encFieldAB != 0 || nullContentAB != 0 || missingOutAB != 0 || !at1 || !at2 || !orphanMsgAB {
+		t.Fatalf("both flags wire stats mismatch: encPart=%d encField=%d nullContent=%d missingOut=%d t1=%t t2=%t orphanMsg=%t",
+			encPartAB, encFieldAB, nullContentAB, missingOutAB, at1, at2, orphanMsgAB)
+	}
+	var wireModelAB string
+	var rootAB map[string]any
+	if err := json.Unmarshal(wireAB, &rootAB); err != nil {
+		t.Fatalf("wireAB unmarshal failed: %v", err)
+	}
+	wireModelAB, _ = rootAB["model"].(string)
+	if wireModelAB != "k3.1-pro" {
+		t.Fatalf("expected upstream wire model k3.1-pro, got %q", wireModelAB)
+	}
+	t.Logf("KAP400_STAGE6 both-flags non-stream status=%d upstream_model=%s marker_present=true", codeAB, wireModelAB)
+
+	scodeAB, sbodyAB := kap400RunStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", kap400FixtureA(true))
+	if scodeAB != http.StatusOK || !strings.Contains(sbodyAB, "response.completed") || !strings.Contains(sbodyAB, "KIMI400_FIXTURE_OK") {
+		t.Fatalf("both flags stream F1 must complete with marker, got %d", scodeAB)
+	}
+	t.Logf("KAP400_STAGE6S both-flags stream status=%d completed=true marker_present=true", scodeAB)
+
+	// Stage 7: non-Kimi controls emit no manifest and leave body untouched with all flags on.
+	nonKimiStderr := kap400CaptureStderr(t, func() {
+		respGPT := h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
+			SourceFormat:   "openai-response",
+			ToFormat:       "codex",
+			Model:          "gpt-6.1-sol",
+			RequestedModel: "gpt-6.1-sol",
+			Body:           f1,
+		})
+		if len(respGPT.Body) != 0 {
+			t.Fatalf("GPT codex route must not be modified with all flags on")
+		}
+		respNonKimiOAR := h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
+			SourceFormat:   "openai-response",
+			ToFormat:       "openai-response",
+			Model:          "gpt-6.1-sol",
+			RequestedModel: "gpt-6.1-sol",
+			Body:           f1,
+		})
+		if len(respNonKimiOAR.Body) != 0 {
+			t.Fatalf("non-Kimi openai-response model must not be modified with all flags on")
+		}
+	})
+	if got := len(kap400ExtractManifestLines(nonKimiStderr)); got != 0 {
+		t.Fatalf("non-Kimi route emitted %d manifests, want 0", got)
+	}
+	t.Logf("KAP400_STAGE7 non-Kimi controls unchanged=true manifests=0")
+
+	// Stage 8: in-process rollback .so back to baseline kimi.6 (flags absent) -> byte-identical final wire to stage 1.
+	if err := os.Rename(k7File, k7File+".rolled-back"); err != nil {
+		t.Fatalf("rename candidate away: %v", err)
+	}
+	if err := os.Rename(k6File+".bak-pre-kimi.7", k6File); err != nil {
+		t.Fatalf("restore kimi.6 .so: %v", err)
+	}
+	kap400ApplyYAML(t, h, pluginsDir, nil)
+	kap400AssertVersion(t, h, "0.4.4-kimi.6")
+	codeRB, _ := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
+	_, _, wireRB, _ := up.snapshot()
+	if codeRB != http.StatusBadRequest || !bytes.Equal(wireRB, wireKimi6) {
+		t.Fatalf("rollback wire must equal stage1 baseline wire byte-for-byte: equal=%t code=%d", bytes.Equal(wireRB, wireKimi6), codeRB)
+	}
+	t.Logf("KAP400_STAGE8 rollback to kimi.6 byte-identical final wire=true fused=false")
+}

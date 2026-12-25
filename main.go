@@ -75,7 +75,7 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4-kimi.6"
+	pluginVersion = "0.4.4-kimi.7"
 )
 
 type pluginConfig struct {
@@ -87,32 +87,41 @@ type pluginConfig struct {
 	Tools                   []string `yaml:"tools"`
 	RepairOrphanToolOutputs bool     `yaml:"repair_orphan_tool_outputs"`
 	// DebugStreamTiming logs per-chunk normalize latency to stderr when true.
-	DebugStreamTiming bool `yaml:"debug_stream_timing"`
+	DebugStreamTiming             bool `yaml:"debug_stream_timing"`
+	Kimi400Manifest               bool `yaml:"kimi400_manifest"`
+	KimiReasoningInputCompat      bool `yaml:"kimi_reasoning_input_compat"`
+	KimiAgentMessageContentCompat bool `yaml:"kimi_agent_message_content_compat"`
 }
 
 func defaultPluginConfig() pluginConfig {
 	return pluginConfig{
-		Enabled:                 true,
-		BackendClaude:           true,
-		BackendXAI:              true,
-		BackendKimi:             true,
-		Models:                  []string{"*"},
-		Tools:                   []string{"apply_patch"},
-		RepairOrphanToolOutputs: false,
-		DebugStreamTiming:       false,
+		Enabled:                       true,
+		BackendClaude:                 true,
+		BackendXAI:                    true,
+		BackendKimi:                   true,
+		Models:                        []string{"*"},
+		Tools:                         []string{"apply_patch"},
+		RepairOrphanToolOutputs:       false,
+		DebugStreamTiming:             false,
+		Kimi400Manifest:               false,
+		KimiReasoningInputCompat:      false,
+		KimiAgentMessageContentCompat: false,
 	}
 }
 
 // configOverlay lets absent boolean keys keep defaults instead of yaml false.
 type configOverlay struct {
-	Enabled                 *bool    `yaml:"enabled"`
-	BackendClaude           *bool    `yaml:"backend_claude"`
-	BackendXAI              *bool    `yaml:"backend_xai"`
-	BackendKimi             *bool    `yaml:"backend_kimi"`
-	Models                  []string `yaml:"models"`
-	Tools                   []string `yaml:"tools"`
-	RepairOrphanToolOutputs *bool    `yaml:"repair_orphan_tool_outputs"`
-	DebugStreamTiming       *bool    `yaml:"debug_stream_timing"`
+	Enabled                       *bool    `yaml:"enabled"`
+	BackendClaude                 *bool    `yaml:"backend_claude"`
+	BackendXAI                    *bool    `yaml:"backend_xai"`
+	BackendKimi                   *bool    `yaml:"backend_kimi"`
+	Models                        []string `yaml:"models"`
+	Tools                         []string `yaml:"tools"`
+	RepairOrphanToolOutputs       *bool    `yaml:"repair_orphan_tool_outputs"`
+	DebugStreamTiming             *bool    `yaml:"debug_stream_timing"`
+	Kimi400Manifest               *bool    `yaml:"kimi400_manifest"`
+	KimiReasoningInputCompat      *bool    `yaml:"kimi_reasoning_input_compat"`
+	KimiAgentMessageContentCompat *bool    `yaml:"kimi_agent_message_content_compat"`
 }
 
 var currentConfig atomic.Value
@@ -263,6 +272,15 @@ func configure(raw []byte) error {
 		if overlay.DebugStreamTiming != nil {
 			cfg.DebugStreamTiming = *overlay.DebugStreamTiming
 		}
+		if overlay.Kimi400Manifest != nil {
+			cfg.Kimi400Manifest = *overlay.Kimi400Manifest
+		}
+		if overlay.KimiReasoningInputCompat != nil {
+			cfg.KimiReasoningInputCompat = *overlay.KimiReasoningInputCompat
+		}
+		if overlay.KimiAgentMessageContentCompat != nil {
+			cfg.KimiAgentMessageContentCompat = *overlay.KimiAgentMessageContentCompat
+		}
 		// Explicit empty models/tools lists match nothing (fail-closed).
 		// Absent keys keep defaults from defaultPluginConfig.
 		if overlay.Models != nil {
@@ -329,6 +347,9 @@ func pluginRegistration() registration {
 				{Name: "tools", Type: pluginapi.ConfigFieldTypeArray, Description: "桥接哪些 Codex freeform(custom) 工具。默认 [\"apply_patch\"]；填 * 表示客户端声明的所有 custom 工具都桥接。"},
 				{Name: "repair_orphan_tool_outputs", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：把缺失 call_id 的 function_call_output 改写为带工具名标签的 user 消息并保留原输出内容；带 call_id 的配对输出、非 Kimi 路径不变。默认关闭。"},
 				{Name: "debug_stream_timing", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：把 response.normalize_after 每片耗时汇总打到 CPA stderr（avg/max）。默认关闭。"},
+				{Name: "kimi400_manifest", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：仅在 Kimi 路径输出无内容/无描述的脱敏字段路径、类型、大小与配对哈希清单到 stderr（不含提示词、工具参数/输出、原始 call_id）。默认关闭。"},
+				{Name: "kimi_reasoning_input_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：移除 reasoning 输入项上非 Kimi 输入 schema 的 encrypted_content 字段及显式 null content（保留 summary 与非空 content 原文）。默认关闭。"},
+				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：把 agent_message 展平为 user 消息时仅保留 Kimi 合法内容部件（input_text/input_image，保留全部可读文本），避免把 encrypted_content 部件原样送入 Kimi。默认关闭。"},
 			},
 		},
 		Capabilities: registrationCapability{
@@ -361,15 +382,39 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 	if !modelEnabled(cfg, req.RequestedModel, req.Model, req.Body) {
 		return okEnvelope(pluginapi.RequestInterceptResponse{})
 	}
-	newBody, changed := rewriteRequestBody(cfg, req.Body)
-	if orphanRepairBackendEnabled(cfg, req.ToFormat, req.RequestedModel, req.Model, req.Body) {
+	k400Scope := kimi400RequestScope(cfg, req.ToFormat, req.RequestedModel, req.Model, req.Body)
+	inBody := req.Body
+	changed := false
+	if k400Scope && cfg.KimiAgentMessageContentCompat {
+		if b, ok := rewriteKimiAgentMessagesCompat(inBody); ok {
+			inBody = b
+			changed = true
+		}
+	}
+	newBody, rewrote := rewriteRequestBody(cfg, inBody)
+	if rewrote {
+		changed = true
+	}
+	if orphanRepairBackendEnabled(cfg, req.ToFormat, req.RequestedModel, req.Model, inBody) {
 		repairedBody, repaired := repairKimiOrphanToolOutputs(newBody)
 		if repaired {
 			newBody = repairedBody
 			changed = true
 		}
 	}
+	if k400Scope && cfg.KimiReasoningInputCompat {
+		if b, ok := normalizeKimiReasoningInputs(newBody); ok {
+			newBody = b
+			changed = true
+		}
+	}
+	if k400Scope && cfg.Kimi400Manifest {
+		emitKimi400Manifest(req, inBody, newBody)
+	}
 	if !changed {
+		if k400Scope && cfg.Kimi400Manifest {
+			return okEnvelope(pluginapi.RequestInterceptResponse{Body: newBody})
+		}
 		return okEnvelope(pluginapi.RequestInterceptResponse{})
 	}
 	return okEnvelope(pluginapi.RequestInterceptResponse{Body: newBody})
