@@ -480,7 +480,7 @@ func TestRepairOrphanToolOutputsFailClosedMalformed(t *testing.T) {
 	}
 	configureOrphanYAML(t, "repair_orphan_tool_outputs: true\ntools: [apply_patch, exec]\n")
 	afterBody, afterChanged := kimiAfterAuthBody(t, `{"model":"kimi-k3.1-pro","input":[{"type":"function_call_output","name":"codex_app","output":"still-ok"}]}`)
-	if !afterChanged || !strings.Contains(afterBody, `"still-ok"`) || !strings.Contains(afterBody, `"role":"user"`) {
+	if !afterChanged || gjson.Get(afterBody, "input.0.content.0.text").String() != "Tool output from codex_app:\nstill-ok" || gjson.Get(afterBody, "input.0.role").String() != "user" {
 		t.Fatalf("plugin not healthy after malformed envelope: %s", afterBody)
 	}
 }

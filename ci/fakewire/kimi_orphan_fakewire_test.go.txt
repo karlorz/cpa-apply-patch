@@ -29,7 +29,6 @@ import (
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	sdktranslator "github.com/router-for-me/CLIProxyAPI/v8/sdk/translator"
-	"github.com/tidwall/gjson"
 	"gopkg.in/yaml.v3"
 )
 
@@ -307,24 +306,51 @@ func kapRunKimiStream(baseURL string, h *pluginhost.Host, model, requestedModel 
 	return http.StatusOK, buf.String(), nil
 }
 
-func kapAssertFinalWireNoOrphanAndHasMessage(t *testing.T, wire []byte, wantToolLabel string, wantOutputSubstr string) {
-	t.Helper()
-	root := gjson.Parse(string(wire))
-	items := root.Get("input")
-	if !items.IsArray() {
-		t.Fatalf("final wire missing input array: %s", string(wire)[:min(400, len(wire))])
-	}
-	foundExpectedUserMsg := false
-	for _, it := range items.Array() {
-		typ := it.Get("type").String()
-		if typ == "function_call_output" || typ == "custom_tool_call_output" {
-			cid := strings.TrimSpace(it.Get("call_id").String())
-			if cid == "" {
-				t.Fatalf("final wire still contains call_id-less tool output: %s", it.Raw)
+func kapMessageText(it map[string]any) string {
+	switch c := it["content"].(type) {
+	case string:
+		return c
+	case []any:
+		var sb strings.Builder
+		for _, part := range c {
+			if pm, ok := part.(map[string]any); ok {
+				if txt, ok := pm["text"].(string); ok {
+					sb.WriteString(txt)
+				}
 			}
 		}
-		if typ == "message" && it.Get("role").String() == "user" {
-			txt := it.Get("content.0.text").String()
+		return sb.String()
+	default:
+		return ""
+	}
+}
+
+func kapAssertFinalWireNoOrphanAndHasMessage(t *testing.T, wire []byte, wantToolLabel string, wantOutputSubstr string) {
+	t.Helper()
+	var root map[string]any
+	if err := json.Unmarshal(wire, &root); err != nil {
+		t.Fatalf("final wire not JSON object: %v", err)
+	}
+	items, ok := root["input"].([]any)
+	if !ok {
+		t.Fatalf("final wire missing input array")
+	}
+	foundExpectedUserMsg := false
+	for _, rawItem := range items {
+		it, ok := rawItem.(map[string]any)
+		if !ok {
+			continue
+		}
+		typ, _ := it["type"].(string)
+		if typ == "function_call_output" || typ == "custom_tool_call_output" {
+			cid, _ := it["call_id"].(string)
+			if strings.TrimSpace(cid) == "" {
+				t.Fatalf("final wire still contains call_id-less tool output")
+			}
+		}
+		role, _ := it["role"].(string)
+		if typ == "message" && role == "user" {
+			txt := kapMessageText(it)
 			if strings.Contains(txt, "Tool output from "+wantToolLabel+":") && strings.Contains(txt, wantOutputSubstr) {
 				foundExpectedUserMsg = true
 			}
@@ -333,7 +359,7 @@ func kapAssertFinalWireNoOrphanAndHasMessage(t *testing.T, wire []byte, wantTool
 	if !foundExpectedUserMsg {
 		t.Fatalf("expected rewritten user message (tool=%q) missing from final wire", wantToolLabel)
 	}
-	if m := root.Get("model").String(); !strings.Contains(m, "k3.1") {
+	if m, _ := root["model"].(string); !strings.Contains(m, "k3.1") {
 		t.Fatalf("unexpected upstream model on wire: %q", m)
 	}
 }
@@ -418,18 +444,30 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 		t.Fatalf("paired regression failed with flag on: status=%d body=%s", pcode2, pbody2)
 	}
 	_, _, wirePaired := up.snapshot()
-	arr := gjson.GetBytes(wirePaired, "input").Array()
+	var pairedRoot map[string]any
+	if err := json.Unmarshal(wirePaired, &pairedRoot); err != nil {
+		t.Fatalf("paired wire not JSON: %v", err)
+	}
+	pairedItems, _ := pairedRoot["input"].([]any)
 	foundPairedCall, foundPairedOut := false, false
-	for _, it := range arr {
-		if it.Get("type").String() == "function_call" && it.Get("call_id").String() == "call_pair_001" {
+	for _, raw := range pairedItems {
+		it, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		typ, _ := it["type"].(string)
+		cid, _ := it["call_id"].(string)
+		if typ == "function_call" && cid == "call_pair_001" {
 			foundPairedCall = true
 		}
-		if it.Get("type").String() == "function_call_output" && it.Get("call_id").String() == "call_pair_001" && it.Get("output").String() == "PAIRED_OK" {
-			foundPairedOut = true
+		if typ == "function_call_output" && cid == "call_pair_001" {
+			if outStr, ok := it["output"].(string); ok && outStr == "PAIRED_OK" {
+				foundPairedOut = true
+			}
 		}
 	}
 	if !foundPairedCall || !foundPairedOut {
-		t.Fatalf("paired call/output call_id or content altered on final wire: %s", string(wirePaired))
+		t.Fatalf("paired call/output call_id or content altered on final wire")
 	}
 
 	// Stream case through ExecuteStream with orphan input.
