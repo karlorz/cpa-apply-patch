@@ -362,7 +362,7 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 		return okEnvelope(pluginapi.RequestInterceptResponse{})
 	}
 	newBody, changed := rewriteRequestBody(cfg, req.Body)
-	if cfg.RepairOrphanToolOutputs {
+	if orphanRepairBackendEnabled(cfg, req.ToFormat, req.RequestedModel, req.Model, req.Body) {
 		repairedBody, repaired := repairKimiOrphanToolOutputs(newBody)
 		if repaired {
 			newBody = repairedBody
@@ -590,7 +590,23 @@ func rewriteRequestBody(cfg pluginConfig, body []byte) ([]byte, bool) {
 // treated as a call ID: Responses output item IDs (e.g. fco_... / ctco_...) are
 // not tool call IDs. Runs only after rewriteRequestBody inside the Kimi-scoped
 // after-auth gate.
+// orphanRepairBackendEnabled scopes orphan repair strictly to the selected Kimi
+// backend/model, independent of backend_claude / backend_xai custom-tool gates.
+func orphanRepairBackendEnabled(cfg pluginConfig, toFormat, requestedModel, execModel string, body []byte) bool {
+	if !cfg.RepairOrphanToolOutputs || !cfg.BackendKimi {
+		return false
+	}
+	toFormat = strings.ToLower(strings.TrimSpace(toFormat))
+	if toFormat != "openai-response" && toFormat != "kimi" {
+		return false
+	}
+	return isKimiModel(requestedModel) || isKimiModel(execModel) || isKimiModel(gjson.GetBytes(body, "model").String())
+}
+
 func repairKimiOrphanToolOutputs(body []byte) ([]byte, bool) {
+	if len(body) == 0 || !json.Valid(body) {
+		return body, false
+	}
 	input := gjson.GetBytes(body, "input")
 	if !input.Exists() || !input.IsArray() {
 		return body, false

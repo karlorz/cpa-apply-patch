@@ -295,8 +295,12 @@ func TestRepairOrphanToolOutputsPreservesExistingPatches(t *testing.T) {
 		t.Fatalf("bridged custom output with call_id altered by sanitizer: %s", items[1].Raw)
 	}
 	// Patchenv normalization on apply_patch envelope (existing behavior)
-	if !strings.Contains(items[2].Get("arguments").String(), "*** Begin Patch\n") {
-		t.Fatalf("apply_patch patchenv normalize lost: %s", items[2].Get("arguments").String())
+	var argsMap map[string]string
+	if err := json.Unmarshal([]byte(items[2].Get("arguments").String()), &argsMap); err != nil {
+		t.Fatalf("function_call arguments not JSON: %s err=%v", items[2].Get("arguments").String(), err)
+	}
+	if !strings.Contains(argsMap["input"], "*** Begin Patch\n") {
+		t.Fatalf("apply_patch patchenv normalize lost: %s", argsMap["input"])
 	}
 	if items[3].Get("type").String() != "function_call_output" || items[3].Get("call_id").String() != "c_patch" {
 		t.Fatalf("apply_patch output altered: %s", items[3].Raw)
@@ -398,7 +402,6 @@ func TestRepairOrphanToolOutputsNonKimiBypass(t *testing.T) {
 	if len(resp.Body) != 0 && string(resp.Body) != body {
 		t.Fatalf("backend_kimi=false must bypass sanitizer: %s", resp.Body)
 	}
-
 	// enabled: false global toggle disables sanitizer.
 	configureOrphanYAML(t, "enabled: false\nrepair_orphan_tool_outputs: true\n")
 	resp = runAfterAuthRPC(t, pluginapi.RequestInterceptRequest{
@@ -408,5 +411,76 @@ func TestRepairOrphanToolOutputsNonKimiBypass(t *testing.T) {
 	})
 	if len(resp.Body) != 0 {
 		t.Fatalf("enabled=false must bypass sanitizer: %s", resp.Body)
+	}
+}
+
+func TestRepairOrphanToolOutputsFailClosedMalformed(t *testing.T) {
+	// Verify MethodPluginRegister (initial lifecycle) also honors the flag.
+	rawReg, err := json.Marshal(lifecycleRequest{ConfigYAML: []byte("repair_orphan_tool_outputs: true\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handleMethod(pluginabi.MethodPluginRegister, rawReg); err != nil {
+		t.Fatalf("register failed: %v", err)
+	}
+	if !loadedConfig().RepairOrphanToolOutputs {
+		t.Fatal("MethodPluginRegister did not apply repair_orphan_tool_outputs bool")
+	}
+
+	// Direct unit check of sanitizer fail-closed semantics on malformed shapes.
+	for _, bad := range []string{
+		``,
+		`{"input":[`,
+		`{"input":`,
+		`not json`,
+		`{"input":null}`,
+		`{"input":"not-array"}`,
+		`{"input":{"0":{"type":"function_call_output"}}}`,
+	} {
+		out, changed := repairKimiOrphanToolOutputs([]byte(bad))
+		if changed || string(out) != bad {
+			t.Fatalf("malformed/non-array input must be left unchanged: in=%q out=%q changed=%v", bad, out, changed)
+		}
+	}
+
+	// Non-object items in input array must survive verbatim while multiple orphans convert.
+	mixedNonObj := `{"model":"kimi-k3.1-pro","input":[` +
+		`null,123,"plain-string",[1,2],` +
+		`{"type":"function_call_output","name":"first","output":"o1"},` +
+		`{"type":"function_call","call_id":"c_keep","name":"f","arguments":"{}"},` +
+		`{"type":"function_call_output","call_id":"c_keep","output":"paired"},` +
+		`{"type":"function_call_output","call_id":null,"name":"second","output":{"x":1}}` +
+		`]}`
+	out, changed := repairKimiOrphanToolOutputs([]byte(mixedNonObj))
+	if !changed {
+		t.Fatal("expected multiple orphans rewritten")
+	}
+	arr := gjson.Get(out, "input").Array()
+	if len(arr) != 8 {
+		t.Fatalf("array length changed: %d -> %s", len(arr), out)
+	}
+	for i, want := range []string{"null", "123", `"plain-string"`, `[1,2]`} {
+		if strings.TrimSpace(arr[i].Raw) != want {
+			t.Fatalf("non-object item %d changed: got %s want %s", i, arr[i].Raw, want)
+		}
+	}
+	if arr[5].Get("type").String() != "function_call" || arr[6].Get("call_id").String() != "c_keep" {
+		t.Fatalf("paired items changed: %s", arr[5].Raw+" | "+arr[6].Raw)
+	}
+	if arr[4].Get("type").String() != "message" || !strings.Contains(arr[4].Get("content.0.text").String(), "Tool output from first:\no1") {
+		t.Fatalf("first orphan wrong: %s", arr[4].Raw)
+	}
+	if arr[7].Get("type").String() != "message" || arr[7].Get("content.0.text").String() != "Tool output from second:\n"+`{"x":1}` {
+		t.Fatalf("second orphan wrong: %s", arr[7].Raw)
+	}
+
+	// Malformed outer RPC envelope returns error and plugin stays healthy on next valid request.
+	if _, err := interceptRequestAfterAuth([]byte(`{"Body":`)); err == nil {
+		t.Fatal("malformed RPC envelope should return error")
+	}
+	configureOrphanYAML(t, "repair_orphan_tool_outputs: true\ntools: [apply_patch, exec]\n")
+	afterBody, afterChanged := kimiAfterAuthBody(t, `{"model":"kimi-k3.1-pro","input":[{"type":"function_call_output","name":"codex_app","output":"still-ok"}]}`)
+	if !afterChanged || !strings.Contains(afterBody, `"still-ok"`) || !strings.Contains(afterBody, `"role":"user"`) {
+		t.Fatalf("plugin not healthy after malformed envelope: %s", afterBody)
 	}
 }

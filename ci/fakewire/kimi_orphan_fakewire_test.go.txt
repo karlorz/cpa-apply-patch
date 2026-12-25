@@ -452,6 +452,17 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 		t.Fatalf("GPT native after-auth body changed: %s", gptAfter)
 	}
 
+	// Malformed body through plugin host must not fuse/kill plugin; next valid request still works.
+	_ = h.InterceptRequestAfterAuth(context.Background(), pluginapi.RequestInterceptRequest{
+		SourceFormat: sdktranslator.FormatOpenAIResponse.String(), ToFormat: sdktranslator.FormatOpenAIResponse.String(),
+		Model: "kimi-k3.1-pro", RequestedModel: "kimi-k3.1-pro", Body: []byte(`{"input":[`),
+	})
+	codeAfterBad, _, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	if codeAfterBad != http.StatusOK {
+		t.Fatalf("plugin unhealthy after malformed body: status=%d", codeAfterBad)
+	}
+	t.Log("malformed input fail-closed probe passed; subsequent valid request succeeded")
+
 	// 4. Rollback .so back to kimi.5 (flag off) without host restart.
 	if err := os.Rename(candFile, candFile+".rolled-back"); err != nil {
 		t.Fatalf("move candidate .so aside: %v", err)
