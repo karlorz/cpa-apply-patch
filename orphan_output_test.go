@@ -104,8 +104,8 @@ func TestRepairOrphanToolOutputsVersionAndConfigField(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatalf("registration decode: %v", err)
 	}
-	if reg.Metadata.Version != "0.4.4-kimi.6" {
-		t.Fatalf("plugin version = %q, want 0.4.4-kimi.6", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.4.4-kimi.7" {
+		t.Fatalf("plugin version = %q, want 0.4.4-kimi.7", reg.Metadata.Version)
 	}
 	if reg.Metadata.Author != "karlorz" || reg.Metadata.GitHubRepository != "https://github.com/karlorz/cpa-apply-patch" {
 		t.Fatalf("plugin metadata ownership changed: author=%q repo=%q", reg.Metadata.Author, reg.Metadata.GitHubRepository)

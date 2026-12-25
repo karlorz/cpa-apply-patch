@@ -63,6 +63,19 @@ func TestKimi400DefaultsAndOverlay(t *testing.T) {
 		t.Fatalf("k400 flags must default false, got %+v", cfg)
 	}
 
+	wantFields := map[string]bool{"kimi400_manifest": false, "kimi_reasoning_input_compat": false, "kimi_agent_message_content_compat": false}
+	for _, f := range pluginRegistration().Metadata.ConfigFields {
+		if _, ok := wantFields[f.Name]; ok {
+			if f.Type != pluginapi.ConfigFieldTypeBoolean {
+				t.Fatalf("config field %s type = %v, want boolean", f.Name, f.Type)
+			}
+			delete(wantFields, f.Name)
+		}
+	}
+	if len(wantFields) != 0 {
+		t.Fatalf("missing k400 config fields in registration: %v", wantFields)
+	}
+
 	configureOrphanYAML(t, "kimi400_manifest: true\n")
 	cfg = loadedConfig()
 	if !cfg.Kimi400Manifest || cfg.KimiReasoningInputCompat || cfg.KimiAgentMessageContentCompat {
@@ -241,11 +254,14 @@ func TestKimi400AllFlagsPreserveOrphanBridgeAndPassthrough(t *testing.T) {
 				t.Fatalf("missing call_id output still present after orphan repair: %s", it.Raw)
 			}
 		case "message":
-			txt := it.Get("content.0.text").String()
-			if strings.Contains(it.Raw, "Tool output from codex_app:") && strings.Contains(it.Raw, "ORPHAN_TEXT_KEEP") {
+			allTxt := ""
+			for _, p := range it.Get("content").Array() {
+				allTxt += p.Get("text").String() + "\n"
+			}
+			if strings.Contains(allTxt, "Tool output from codex_app:") && strings.Contains(allTxt, "ORPHAN_TEXT_KEEP") {
 				foundOrphanMsg = true
 			}
-			if strings.Contains(txt, "AGENT_TXT") {
+			if strings.Contains(allTxt, "AGENT_TXT") {
 				foundAgentMsg = true
 			}
 		}
