@@ -1048,7 +1048,7 @@ func normalizeResponseAfter(raw []byte) ([]byte, error) {
 	if errPeek != nil {
 		return nil, errPeek
 	}
-	defer noteStreamTiming(cfg, time.Since(start))
+	defer func() { noteStreamTiming(cfg, time.Since(start)) }()
 	if len(body) == 0 {
 		return okEnvelope(pluginapi.PayloadResponse{})
 	}
