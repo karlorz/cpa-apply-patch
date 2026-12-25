@@ -409,7 +409,7 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 		}
 	}
 	if k400Scope && cfg.Kimi400Manifest {
-		emitKimi400Manifest(req, inBody, newBody)
+		emitKimi400Manifest(req.RequestInterceptRequest, inBody, newBody)
 	}
 	if !changed {
 		if k400Scope && cfg.Kimi400Manifest {
