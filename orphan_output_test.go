@@ -455,7 +455,7 @@ func TestRepairOrphanToolOutputsFailClosedMalformed(t *testing.T) {
 	if !changed {
 		t.Fatal("expected multiple orphans rewritten")
 	}
-	arr := gjson.Get(out, "input").Array()
+	arr := gjson.GetBytes(out, "input").Array()
 	if len(arr) != 8 {
 		t.Fatalf("array length changed: %d -> %s", len(arr), out)
 	}

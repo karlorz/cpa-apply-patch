@@ -585,11 +585,6 @@ func rewriteRequestBody(cfg pluginConfig, body []byte) ([]byte, bool) {
 	return body, changed
 }
 
-// repairKimiOrphanToolOutputs rewrites function_call_output items whose call ID
-// is empty into Kimi-compatible user messages. Item id is intentionally never
-// treated as a call ID: Responses output item IDs (e.g. fco_... / ctco_...) are
-// not tool call IDs. Runs only after rewriteRequestBody inside the Kimi-scoped
-// after-auth gate.
 // orphanRepairBackendEnabled scopes orphan repair strictly to the selected Kimi
 // backend/model, independent of backend_claude / backend_xai custom-tool gates.
 func orphanRepairBackendEnabled(cfg pluginConfig, toFormat, requestedModel, execModel string, body []byte) bool {
@@ -603,6 +598,11 @@ func orphanRepairBackendEnabled(cfg pluginConfig, toFormat, requestedModel, exec
 	return isKimiModel(requestedModel) || isKimiModel(execModel) || isKimiModel(gjson.GetBytes(body, "model").String())
 }
 
+// repairKimiOrphanToolOutputs rewrites function_call_output items whose call ID
+// is empty into Kimi-compatible user messages. Item id is intentionally never
+// treated as a call ID: Responses output item IDs (e.g. fco_... / ctco_...) are
+// not tool call IDs. Runs only after rewriteRequestBody inside the Kimi-scoped
+// after-auth gate.
 func repairKimiOrphanToolOutputs(body []byte) ([]byte, bool) {
 	if len(body) == 0 || !json.Valid(body) {
 		return body, false
