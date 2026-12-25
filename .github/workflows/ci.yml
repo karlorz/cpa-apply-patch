@@ -70,10 +70,10 @@ jobs:
         with:
           name: cpa-apply-patch-v0.4.4-kimi.6-linux-arm64
           path: candidate
-      - name: Checkout baseline v0.4.4-kimi.5 source
+      - name: Checkout baseline kimi.5 source (af60cb3, matches live Author metadata)
         uses: actions/checkout@v4
         with:
-          ref: v0.4.4-kimi.5
+          ref: af60cb3ed5f14dc992d2010034084bf50a14ca85
           path: baseline-src
       - name: Build baseline v0.4.4-kimi.5 linux/arm64 .so
         run: make -C baseline-src build VERSION=0.4.4-kimi.5
@@ -98,6 +98,7 @@ jobs:
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiOrphanFakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-test.log"
       - name: Record sha256 digests of candidate and baseline artifacts
+        if: always()
         run: |
           set -euo pipefail
           sha256sum \
@@ -105,6 +106,7 @@ jobs:
             baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so \
             | tee artifact-sha256.txt
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: cpa-apply-patch-fakewire-receipts
           path: |
