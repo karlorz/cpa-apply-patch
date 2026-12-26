@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -190,6 +191,112 @@ func TestKimi400AgentMessageContentCompat(t *testing.T) {
 	c2 := items[2].Get("content").Array()
 	if len(c2) != 1 || c2[0].Get("text").String() != "STR_TEXT" {
 		t.Fatalf("item 2 string content mismatch: %s", items[2].Raw)
+	}
+}
+
+func TestKimi400AgentMessageContentCompatEdgeCases(t *testing.T) {
+	yamlForFlagB := func(on bool) string {
+		v := "false"
+		if on {
+			v = "true"
+		}
+		return strings.Join([]string{
+			"enabled: true",
+			"backend_kimi: true",
+			`models: ["*"]`,
+			`tools: ["apply_patch", "exec"]`,
+			"repair_orphan_tool_outputs: false",
+			"kimi_agent_message_content_compat: " + v,
+		}, "\n") + "\n"
+	}
+	configureOrphanYAML(t, yamlForFlagB(true))
+	t.Cleanup(func() { configureOrphanYAML(t, "enabled: true\n") })
+
+	body := `{"model":"kimi-k3.1-pro(max)","input":[` +
+		`{"type":"agent_message","id":"am_pure_lbl","author":"a1","recipient":"b1","content":[{"type":"encrypted_content","encrypted_content":"ENC_ONLY_LBL"}]},` +
+		`{"type":"agent_message","id":"am_img","author":"","recipient":"","content":[` +
+		`{"type":"input_image","image_url":"https://example.invalid/img1.png","detail":"high","extra":"DROP"},` +
+		`{"type":"input_image","image_url":"https://example.invalid/img2.png","detail":"bogus"},` +
+		`{"type":"input_image","image_url":"   "},` +
+		`{"type":"output_text","text":"OUT_TXT","annotations":[]},` +
+		`{"type":"input_text","text":123},` +
+		`"plain_non_object",` +
+		`{"type":"input_file","file_id":"file_drop"}` +
+		`]},` +
+		`{"type":"agent_message","id":"am_no_content","author":"x","recipient":"y"}` +
+		`]}`
+
+	out := k400EffectiveBody(t, k400KimiReq(body))
+	var parsed struct {
+		Input []map[string]any `json:"input"`
+	}
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		t.Fatalf("unmarshal output: %v", err)
+	}
+	if len(parsed.Input) != 3 {
+		t.Fatalf("expected 3 input items, got %d", len(parsed.Input))
+	}
+
+	// 1. Pure encrypted agent_message WITH author/recipient: label part already populates parts,
+	// so len(parts) != 0 and placeholder is NOT appended (label-only output).
+	i0 := parsed.Input[0]
+	if i0["type"] != "message" || i0["role"] != "user" {
+		t.Fatalf("item 0 must be user message, got %v/%v", i0["type"], i0["role"])
+	}
+	c0, ok := i0["content"].([]any)
+	if !ok || len(c0) != 1 {
+		t.Fatalf("item 0 expected 1 label-only part (no placeholder when label present), got %#v", i0["content"])
+	}
+	m00, ok := c0[0].(map[string]any)
+	if !ok || m00["type"] != "input_text" || m00["text"] != "From a1 to b1" {
+		t.Fatalf("item 0 label part mismatch: %#v", c0[0])
+	}
+	if strings.Contains(string(out), "ENC_ONLY_LBL") {
+		t.Fatalf("item 0 encrypted payload leaked: %s", out)
+	}
+
+	// 2. input_image filtering (detail allowlist, blank url drop, extra key drop), output_text mapping,
+	// and skipping non-string input_text text, non-object parts, and unsupported part types.
+	i1 := parsed.Input[1]
+	c1, ok := i1["content"].([]any)
+	if !ok || len(c1) != 3 {
+		t.Fatalf("item 1 expected 3 filtered parts, got %#v", i1["content"])
+	}
+	m10, ok := c1[0].(map[string]any)
+	if !ok || len(m10) != 3 || m10["type"] != "input_image" || m10["image_url"] != "https://example.invalid/img1.png" || m10["detail"] != "high" {
+		t.Fatalf("item 1 part 0 input_image detail=high mismatch: %#v", c1[0])
+	}
+	m11, ok := c1[1].(map[string]any)
+	if !ok || len(m11) != 2 || m11["type"] != "input_image" || m11["image_url"] != "https://example.invalid/img2.png" {
+		t.Fatalf("item 1 part 1 input_image invalid detail must be omitted: %#v", c1[1])
+	}
+	m12, ok := c1[2].(map[string]any)
+	if !ok || len(m12) != 2 || m12["type"] != "input_text" || m12["text"] != "OUT_TXT" {
+		t.Fatalf("item 1 part 2 output_text->input_text mismatch: %#v", c1[2])
+	}
+
+	// 3. Missing content key: flag B declines and legacy agentMessageAsUser also declines -> item untouched.
+	expectedMissing := map[string]any{
+		"type": "agent_message", "id": "am_no_content", "author": "x", "recipient": "y",
+	}
+	if !reflect.DeepEqual(parsed.Input[2], expectedMissing) {
+		t.Fatalf("item 2 missing content must stay unchanged, got %#v", parsed.Input[2])
+	}
+
+	// 4. Non-Kimi routes remain byte-identical between flag B off and flag B on for this exact body shape.
+	nkBody := strings.Replace(body, `"model":"kimi-k3.1-pro(max)"`, `"model":"gpt-6.1-sol"`, 1)
+	for _, toFormat := range []string{"openai-response", "codex"} {
+		configureOrphanYAML(t, yamlForFlagB(false))
+		req := pluginapi.RequestInterceptRequest{
+			SourceFormat: "openai-response", ToFormat: toFormat,
+			Model: "gpt-6.1-sol", RequestedModel: "gpt-6.1-sol", Body: []byte(nkBody),
+		}
+		offBody := k400EffectiveBody(t, req)
+		configureOrphanYAML(t, yamlForFlagB(true))
+		onBody := k400EffectiveBody(t, req)
+		if !bytes.Equal(offBody, onBody) {
+			t.Fatalf("non-Kimi ToFormat=%s changed between flag B off/on:\noff=%s\non=%s", toFormat, offBody, onBody)
+		}
 	}
 }
 

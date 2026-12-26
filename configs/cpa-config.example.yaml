@@ -16,3 +16,13 @@ plugins:
         - exec
       # 仅 Kimi 请求路径：把无 call_id 的 function_call_output 改为 user 消息（默认 false）
       repair_orphan_tool_outputs: false
+      # 以下三个开关默认均为 false（仅 Kimi 请求路径生效，详见 README「Kimi generic 400 and encrypted_content risks」）：
+      # 调试诊断：输出脱敏字段清单 JSON 到 stderr（不含提示词/工具参数/原始 call_id），默认 false
+      kimi400_manifest: false
+      # 旗标 A（默认 false）：移除 Kimi reasoning 输入项的 encrypted_content 与显式 null content；
+      # 注意：实测证明修复 generic 400 不需要旗标 A；保持 false 可让 reasoning 密文原样送上游
+      kimi_reasoning_input_compat: false
+      # 旗标 B（默认 false）：在 Kimi 路径把 agent_message 展平为 user 消息时仅保留合法文字/图片 part。
+      # 取舍：会省略 agent_message 的非文字 encrypted_content 密文 part（非无损，可能丢失不可见语义上下文）；
+      # 纯密文且有 From/To 标签时仅保留标签文字。回滚方式：改回 false 或删除该键（会恢复旧展平行为及其 400）。
+      kimi_agent_message_content_compat: false
