@@ -372,7 +372,7 @@ func TestKimi400AgentMessageAllowlistAndLabelOnly(t *testing.T) {
 		}
 		return m
 	}
-	checkUserEnvelope := func(idx int) gjson.Result {
+	checkUserEnvelope := func(idx int) []gjson.Result {
 		it := arr[idx]
 		if it.Get("type").String() != "message" || it.Get("role").String() != "user" {
 			t.Fatalf("item %d must be user message: %s", idx, it.Raw)
