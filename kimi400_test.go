@@ -300,6 +300,190 @@ func TestKimi400AgentMessageContentCompatEdgeCases(t *testing.T) {
 	}
 }
 
+func TestKimi400AgentMessageAllowlistAndLabelOnly(t *testing.T) {
+	yamlForFlagB := func(on bool) string {
+		v := "false"
+		if on {
+			v = "true"
+		}
+		return strings.Join([]string{
+			"enabled: true",
+			"backend_kimi: true",
+			`models: ["*"]`,
+			`tools: ["apply_patch", "exec"]`,
+			"repair_orphan_tool_outputs: false",
+			"kimi_reasoning_input_compat: false",
+			"kimi400_manifest: false",
+			"kimi_agent_message_content_compat: " + v,
+		}, "\n") + "\n"
+	}
+	configureOrphanYAML(t, yamlForFlagB(true))
+	t.Cleanup(func() { configureOrphanYAML(t, "enabled: true\n") })
+
+	body := `{"model":"kimi-k3.1-pro(max)","input":[` +
+		`{"type":"agent_message","id":"am_keepdrop","author":"  agent-a  ","recipient":" agent-b ","content":[` +
+		`{"type":"encrypted_content","encrypted_content":"ENC_ALLOWLIST_DROP"},` +
+		`{"type":"input_file","file_id":"file_allowlist_drop","filename":"doc_name_drop.pdf"},` +
+		`{"type":"input_file","file_data":"data:application/pdf;base64,ZmlsZV9kcm9w"},` +
+		`{"type":"input_audio","input_audio":{"data":"AUD_DATA_DROP","format":"wav"}},` +
+		`{"type":"audio","audio_url":"https://example.invalid/a.mp3"},` +
+		`{"type":"future_part_2099","payload":"FUTURE_DROP"},` +
+		`{"type":"input_text","text":123},` +
+		`{"type":"input_image","image_url":"   ","detail":"high"},` +
+		`{"type":"input_image","image_url":42},` +
+		`"non_object_string_part"` +
+		`]},` +
+		`{"type":"agent_message","id":"am_fnl","author":"","recipient":"  ","content":[` +
+		`{"type":"input_file","file_id":"file_no_lbl_drop"},` +
+		`{"type":"input_audio","input_audio":{"data":"AUD_NO_LBL"}}` +
+		`]},` +
+		`{"type":"agent_message","id":"am_mix","author":"","recipient":"","content":[` +
+		`{"type":" input_text ","text":"  spaced text kept verbatim  ","extra":"drop_me"},` +
+		`{"type":"output_text","text":""},` +
+		`{"type":"input_image","image_url":" https://example.invalid/img ok.png ","detail":" low "},` +
+		`{"type":"input_image","image_url":"https://example.invalid/img2.png","detail":"original","annotations":[{"type":"url_citation"}]},` +
+		`{"type":"input_file","file_id":"file_mixed_drop"}` +
+		`]},` +
+		`{"type":"agent_message","id":"am_null_lbl","author":"n","recipient":"m","content":null},` +
+		`{"type":"agent_message","id":"am_null_nolbl","author":"","recipient":"","content":null},` +
+		`{"type":"agent_message","id":"am_missing_c2","author":"x","recipient":"y"}` +
+		`]}`
+
+	// Flag B ON assertions first while flag B config is active.
+	out := k400EffectiveBody(t, k400KimiReq(body))
+	for _, leaked := range []string{
+		"ENC_ALLOWLIST_DROP", "file_allowlist_drop", "doc_name_drop.pdf", "ZmlsZV9kcm9w",
+		"AUD_DATA_DROP", "FUTURE_DROP", "non_object_string_part", "file_no_lbl_drop",
+		"AUD_NO_LBL", "file_mixed_drop", "drop_me",
+	} {
+		if strings.Contains(string(out), leaked) {
+			t.Fatalf("dropped sentinel %q must not appear in flag B output: %s", leaked, out)
+		}
+	}
+
+	arr := gjson.GetBytes(out, "input").Array()
+	if len(arr) != 6 {
+		t.Fatalf("expected 6 input items, got %d", len(arr))
+	}
+	partMap := func(p gjson.Result) map[string]any {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(p.Raw), &m); err != nil {
+			t.Fatalf("part is not JSON object: %v (%s)", err, p.Raw)
+		}
+		return m
+	}
+	checkUserEnvelope := func(idx int) gjson.Result {
+		it := arr[idx]
+		if it.Get("type").String() != "message" || it.Get("role").String() != "user" {
+			t.Fatalf("item %d must be user message: %s", idx, it.Raw)
+		}
+		for _, k := range []string{"id", "author", "recipient"} {
+			if it.Get(k).Exists() {
+				t.Fatalf("item %d must drop item-level key %q: %s", idx, k, it.Raw)
+			}
+		}
+		c := it.Get("content").Array()
+		if len(c) == 0 {
+			t.Fatalf("item %d content must be non-empty after label/placeholder rule: %s", idx, it.Raw)
+		}
+		return c
+	}
+	checkSingleText := func(idx int, want string) {
+		c := checkUserEnvelope(idx)
+		if len(c) != 1 {
+			t.Fatalf("item %d expected exactly 1 content part, got %d: %s", idx, len(c), arr[idx].Raw)
+		}
+		m := partMap(c[0])
+		if len(m) != 2 || m["type"] != "input_text" || m["text"] != want {
+			t.Fatalf("item %d single part mismatch: want text %q, got %#v", idx, want, m)
+		}
+	}
+
+	// 0. Mixed non-allowlist + malformed parts WITH author/recipient -> trimmed label only, no placeholder.
+	checkSingleText(0, "From agent-a to agent-b")
+
+	// 1. input_file-only + audio-only WITHOUT label -> placeholder only.
+	checkSingleText(1, "[non-text agent content omitted]")
+
+	// 2. Allowlisted parts edge cases (type trimmed, text/image_url verbatim, detail untrimmed allowlist, extra keys dropped).
+	c2 := checkUserEnvelope(2)
+	if len(c2) != 4 {
+		t.Fatalf("item 2 expected 4 surviving parts, got %d: %s", len(c2), arr[2].Raw)
+	}
+	m20 := partMap(c2[0])
+	if len(m20) != 2 || m20["type"] != "input_text" || m20["text"] != "  spaced text kept verbatim  " {
+		t.Fatalf("item 2 part 0 input_text mismatch: %#v", m20)
+	}
+	m21 := partMap(c2[1])
+	if len(m21) != 2 || m21["type"] != "input_text" || m21["text"] != "" {
+		t.Fatalf("item 2 part 1 output_text->input_text empty string mismatch: %#v", m21)
+	}
+	m22 := partMap(c2[2])
+	if len(m22) != 2 || m22["type"] != "input_image" || m22["image_url"] != " https://example.invalid/img ok.png " {
+		t.Fatalf("item 2 part 2 image_url verbatim / untrimmed detail omission mismatch: %#v", m22)
+	}
+	m23 := partMap(c2[3])
+	if len(m23) != 3 || m23["type"] != "input_image" || m23["image_url"] != "https://example.invalid/img2.png" || m23["detail"] != "original" {
+		t.Fatalf("item 2 part 3 input_image original detail mismatch: %#v", m23)
+	}
+
+	// 3 & 4. Explicit JSON null content exists in gjson -> label-only with label, placeholder-only without.
+	checkSingleText(3, "From n to m")
+	checkSingleText(4, "[non-text agent content omitted]")
+
+	// 5. Missing content key stays untouched as original agent_message.
+	var got5 map[string]any
+	if err := json.Unmarshal([]byte(arr[5].Raw), &got5); err != nil {
+		t.Fatalf("unmarshal item 5: %v", err)
+	}
+	expectedMissing := map[string]any{
+		"type": "agent_message", "id": "am_missing_c2", "author": "x", "recipient": "y",
+	}
+	if !reflect.DeepEqual(got5, expectedMissing) {
+		t.Fatalf("item 5 missing content must stay unchanged, got %#v", got5)
+	}
+
+	// Flag B OFF (legacy agentMessageAsUser) on Kimi copies raw array parts including input_file/audio/ciphertext.
+	configureOrphanYAML(t, yamlForFlagB(false))
+	legacyOut := k400EffectiveBody(t, k400KimiReq(body))
+	legacyItems := gjson.GetBytes(legacyOut, "input").Array()
+	if len(legacyItems) != 6 {
+		t.Fatalf("legacy expected 6 items, got %d", len(legacyItems))
+	}
+	legacyC0 := legacyItems[0].Get("content").Array()
+	if legacyItems[0].Get("type").String() != "message" || len(legacyC0) != 11 {
+		t.Fatalf("legacy item 0 expected user message with label + 10 raw parts (11 total), got %s", legacyItems[0].Raw)
+	}
+	typeCounts := map[string]int{}
+	for _, p := range legacyC0 {
+		typeCounts[p.Get("type").String()]++
+	}
+	if typeCounts["input_file"] != 2 || typeCounts["input_audio"] != 1 || typeCounts["audio"] != 1 ||
+		typeCounts["encrypted_content"] != 1 || typeCounts["future_part_2099"] != 1 ||
+		legacyC0[len(legacyC0)-1].String() != "non_object_string_part" {
+		t.Fatalf("legacy item 0 must forward non-allowlist parts verbatim, got counts %#v", typeCounts)
+	}
+	if !strings.Contains(string(legacyOut), "ENC_ALLOWLIST_DROP") || !strings.Contains(string(legacyOut), "file_allowlist_drop") {
+		t.Fatalf("legacy output should retain raw encrypted/file parts: %s", legacyOut)
+	}
+
+	// Non-Kimi routes remain byte-identical between flag B off and flag B on for this exact body shape.
+	nkBody := strings.Replace(body, `"model":"kimi-k3.1-pro(max)"`, `"model":"gpt-6.1-sol"`, 1)
+	for _, toFormat := range []string{"openai-response", "codex"} {
+		configureOrphanYAML(t, yamlForFlagB(false))
+		req := pluginapi.RequestInterceptRequest{
+			SourceFormat: "openai-response", ToFormat: toFormat,
+			Model: "gpt-6.1-sol", RequestedModel: "gpt-6.1-sol", Body: []byte(nkBody),
+		}
+		offBody := k400EffectiveBody(t, req)
+		configureOrphanYAML(t, yamlForFlagB(true))
+		onBody := k400EffectiveBody(t, req)
+		if !bytes.Equal(offBody, onBody) {
+			t.Fatalf("non-Kimi ToFormat=%s changed between flag B off/on:\noff=%s\non=%s", toFormat, offBody, onBody)
+		}
+	}
+}
+
 func TestKimi400AllFlagsPreserveOrphanBridgeAndPassthrough(t *testing.T) {
 	k400YAMLConfig(t, map[string]bool{
 		"repair_orphan_tool_outputs":        true,
