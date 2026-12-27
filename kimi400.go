@@ -40,8 +40,9 @@ func k400ValidPartText(v gjson.Result) (string, bool) {
 
 // kimiAgentMessageToUser mirrors agentMessageAsUser's From/To prefix and role,
 // but only emits Kimi ResponsesInputContentPart shapes (input_text / input_image)
-// so non-portable encrypted_content parts are never forwarded verbatim. All
-// readable text is preserved verbatim; non-portable parts carry no readable text.
+// so unsupported parts, including every encrypted_content part, are omitted.
+// Only supported text/image parts are kept; omitted parts may contain plaintext
+// delegated tasks or results. This is lossy compatibility, not lossless replay.
 func kimiAgentMessageToUser(item gjson.Result) ([]byte, bool) {
 	content := item.Get("content")
 	if !content.Exists() {

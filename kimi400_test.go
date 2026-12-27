@@ -655,7 +655,7 @@ func TestKimi400ManifestPrivacyAndCounts(t *testing.T) {
 	if err := json.Unmarshal([]byte(line), &m); err != nil {
 		t.Fatalf("manifest line is not JSON: %v; line=%s", err, line)
 	}
-	if m["version"] != "0.4.4-kimi.7" {
+	if m["version"] != "0.4.4-kimi.8" {
 		t.Fatalf("manifest version mismatch: %v", m["version"])
 	}
 	if m["include_has_reasoning_encrypted_content"] != true {
@@ -703,5 +703,163 @@ func TestKimi400ManifestPrivacyAndCounts(t *testing.T) {
 	_ = r2.Close()
 	if len(captured2) != 0 {
 		t.Fatalf("non-Kimi route must emit no manifest, got: %s", captured2)
+	}
+}
+
+// TestKimi400AgentMessageKnownPlaintextEncryptedGap documents the CURRENT flag B
+// semantic gap with known plaintext placed ONLY inside encrypted_content (upstream
+// #7083 class). It pins current omission behavior; it does not assert lossless
+// behavior, never decrypts, and never heuristically decodes opaque strings.
+func TestKimi400AgentMessageKnownPlaintextEncryptedGap(t *testing.T) {
+	const taskMarker = "TASK_PAYLOAD_MARKER_ONLY_IN_ENC_9D41C7"
+	const opaqueVal = "OPAQUE_SENTINEL_UNINTERPRETED_55QZ2X"
+	const headerText = "Message Type: NEW_TASK\nTask name: worker-7\nSender: lead\nPayload:"
+	const visibleOutside = "VISIBLE_OUTSIDE_MARKER_55"
+
+	yamlForFlagB := func(on bool) string {
+		v := "false"
+		if on {
+			v = "true"
+		}
+		return strings.Join([]string{
+			"enabled: true",
+			"backend_kimi: true",
+			`models: ["*"]`,
+			`tools: ["apply_patch", "exec"]`,
+			"repair_orphan_tool_outputs: false",
+			"kimi_reasoning_input_compat: false",
+			"kimi400_manifest: false",
+			"kimi_agent_message_content_compat: " + v,
+		}, "\n") + "\n"
+	}
+
+	tmpl := `{"model":"kimi-k3.1-pro(max)","input":[` +
+		`{"type":"agent_message","id":"am_gap_mix_hdr","author":"lead","recipient":"worker-7","content":[` +
+		`{"type":"input_text","text":"Message Type: NEW_TASK\nTask name: worker-7\nSender: lead\nPayload:"},` +
+		`{"type":"encrypted_content","encrypted_content":"__ENC_VALUE__"}]},` +
+		`{"type":"function_call","name":"synthetic_echo","call_id":"call_gap_ctrl_1","arguments":"{}"},` +
+		`{"type":"function_call_output","call_id":"call_gap_ctrl_1","output":"TOOL_OUTPUT_CTRL_OK"},` +
+		`{"type":"agent_message","id":"am_gap_lbl","author":"lead","recipient":"worker-7","content":[` +
+		`{"type":"encrypted_content","encrypted_content":"__ENC_VALUE__"}]},` +
+		`{"type":"agent_message","id":"am_gap_nolbl","author":"","recipient":"","content":[` +
+		`{"type":"encrypted_content","encrypted_content":"__ENC_VALUE__"}]},` +
+		`{"type":"agent_message","id":"am_gap_mixed","author":"lead","recipient":"worker-7","content":[` +
+		`{"type":"input_text","text":"` + visibleOutside + `"},` +
+		`{"type":"encrypted_content","encrypted_content":"__ENC_VALUE__"},` +
+		`{"type":"output_text","text":"OUT_TEXT_KEPT"},` +
+		`{"type":"input_file","file_id":"file_gap_drop"}` +
+		`]}]}`
+
+	bodyPlain := strings.ReplaceAll(tmpl, "__ENC_VALUE__", taskMarker)
+	bodyOpaque := strings.ReplaceAll(tmpl, "__ENC_VALUE__", opaqueVal)
+	bodyPlainEncFlag := strings.ReplaceAll(bodyPlain, `"type":"encrypted_content"`, `"type":"encrypted_content","encrypted":true`)
+
+	// Flag B ON: known plaintext marker exists ONLY inside encrypted_content on
+	// items 0, 3, 4, 5 (outside header label/input_text parts).
+	configureOrphanYAML(t, yamlForFlagB(true))
+	outPlain := k400EffectiveBody(t, k400KimiReq(bodyPlain))
+	outOpaque := k400EffectiveBody(t, k400KimiReq(bodyOpaque))
+	outEncFlag := k400EffectiveBody(t, k400KimiReq(bodyPlainEncFlag))
+
+	if strings.Contains(string(outPlain), taskMarker) {
+		t.Fatalf("flag B must currently omit encrypted_content marker; marker leaked in output: %s", outPlain)
+	}
+	// Same headers/shape with opaque sentinel or extra encrypted:true flag produces
+	// byte-identical output: current guardrails cannot distinguish producer plaintext
+	// from opaque ciphertext in encrypted_content.
+	if !bytes.Equal(outPlain, outOpaque) {
+		t.Fatalf("flag B output differs between plaintext-in-encrypted_content and opaque string (must be identical omission):\nplain=%s\nopaque=%s", outPlain, outOpaque)
+	}
+	if !bytes.Equal(outPlain, outEncFlag) {
+		t.Fatalf("flag B output differs when extra part key encrypted:true is present:\nplain=%s\nencflag=%s", outPlain, outEncFlag)
+	}
+	if strings.Contains(string(outOpaque), opaqueVal) {
+		t.Fatalf("opaque sentinel must also be omitted by flag B: %s", outOpaque)
+	}
+
+	arr := gjson.GetBytes(outPlain, "input").Array()
+	if len(arr) != 6 {
+		t.Fatalf("expected 6 input items, got %d", len(arr))
+	}
+	userTexts := func(idx int) []string {
+		it := arr[idx]
+		if it.Get("type").String() != "message" || it.Get("role").String() != "user" {
+			t.Fatalf("item %d must be user message: %s", idx, it.Raw)
+		}
+		parts := it.Get("content").Array()
+		out := make([]string, 0, len(parts))
+		for _, p := range parts {
+			if p.Get("type").String() != "input_text" {
+				t.Fatalf("item %d surviving part must be input_text: %s", idx, p.Raw)
+			}
+			out = append(out, p.Get("text").String())
+		}
+		return out
+	}
+
+	// Item 0: native Message Type/Task name/Sender/Payload header and From/to label
+	// survive while actual delegated payload inside encrypted_content is dropped.
+	t0 := userTexts(0)
+	if len(t0) != 2 || t0[0] != "From lead to worker-7" || t0[1] != headerText {
+		t.Fatalf("item 0 expected label + native header only, got %#v", t0)
+	}
+
+	// Item 3: encrypted-only with label -> label-only, no placeholder.
+	t3 := userTexts(3)
+	if len(t3) != 1 || t3[0] != "From lead to worker-7" {
+		t.Fatalf("item 3 expected label-only without placeholder, got %#v", t3)
+	}
+
+	// Item 4: encrypted-only without label -> placeholder-only.
+	t4 := userTexts(4)
+	if len(t4) != 1 || t4[0] != "[non-text agent content omitted]" {
+		t.Fatalf("item 4 expected placeholder-only, got %#v", t4)
+	}
+
+	// Item 5: mixed parts -> label + visible text outside encrypted_content + mapped
+	// output_text kept; task marker inside encrypted_content and input_file dropped.
+	t5 := userTexts(5)
+	if len(t5) != 3 || t5[0] != "From lead to worker-7" || t5[1] != visibleOutside || t5[2] != "OUT_TEXT_KEPT" {
+		t.Fatalf("item 5 mixed surviving text mismatch: %#v", t5)
+	}
+	if strings.Contains(string(outPlain), "file_gap_drop") {
+		t.Fatalf("input_file must be omitted by flag B: %s", outPlain)
+	}
+
+	// Tool items are outside flag B's agent_message rewrite: compare full Raw bytes
+	// of each corresponding input/output item so the untouched claim is asserted.
+	inArr := gjson.Get(bodyPlain, "input").Array()
+	if len(inArr) != 6 {
+		t.Fatalf("expected 6 source input items, got %d", len(inArr))
+	}
+	if arr[1].Raw != inArr[1].Raw {
+		t.Fatalf("item 1 function_call Raw changed between input and output:\nin=%s\nout=%s", inArr[1].Raw, arr[1].Raw)
+	}
+	if arr[2].Raw != inArr[2].Raw {
+		t.Fatalf("item 2 function_call_output Raw changed between input and output:\nin=%s\nout=%s", inArr[2].Raw, arr[2].Raw)
+	}
+
+	// Flag B OFF (legacy agentMessageAsUser): task-marker presence check only; this
+	// does not assert full-payload or per-part JSON byte identity.
+	configureOrphanYAML(t, yamlForFlagB(false))
+	offOut := k400EffectiveBody(t, k400KimiReq(bodyPlain))
+	if !strings.Contains(string(offOut), taskMarker) {
+		t.Fatalf("flag B OFF output lacks task marker (marker-presence check only): %s", offOut)
+	}
+
+	// Non-Kimi routes remain byte-identical between flag B off and flag B on.
+	nkBody := strings.Replace(bodyPlain, `"model":"kimi-k3.1-pro(max)"`, `"model":"gpt-6.1-sol"`, 1)
+	for _, toFormat := range []string{"openai-response", "codex"} {
+		configureOrphanYAML(t, yamlForFlagB(false))
+		req := pluginapi.RequestInterceptRequest{
+			SourceFormat: "openai-response", ToFormat: toFormat,
+			Model: "gpt-6.1-sol", RequestedModel: "gpt-6.1-sol", Body: []byte(nkBody),
+		}
+		offBody := k400EffectiveBody(t, req)
+		configureOrphanYAML(t, yamlForFlagB(true))
+		onBody := k400EffectiveBody(t, req)
+		if !bytes.Equal(offBody, onBody) {
+			t.Fatalf("non-Kimi ToFormat=%s changed between flag B off/on:\noff=%s\non=%s", toFormat, offBody, onBody)
+		}
 	}
 }

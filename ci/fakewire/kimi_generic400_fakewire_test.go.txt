@@ -641,7 +641,7 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 	pluginsDir := t.TempDir()
 	pdir := filepath.Join(pluginsDir, "linux", "arm64")
 	k6File := filepath.Join(pdir, "cpa-apply-patch-v0.4.4-kimi.6.so")
-	k7File := filepath.Join(pdir, "cpa-apply-patch-v0.4.4-kimi.7.so")
+	k7File := filepath.Join(pdir, "cpa-apply-patch-v0.4.4-kimi.8.so")
 
 	h := pluginhost.New()
 	t.Cleanup(h.ShutdownAll)
@@ -670,13 +670,13 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 		t.Fatalf("clean paired control on baseline kimi.6 must pass 200 with marker, got %d %s", ccode, cbody)
 	}
 
-	// Stage 2: hot-swap .so to candidate kimi.7 with all new flags ABSENT (default-off neutrality).
-	if err := os.Rename(k6File, k6File+".bak-pre-kimi.7"); err != nil {
+	// Stage 2: hot-swap .so to candidate kimi.8 with all new flags ABSENT (default-off neutrality).
+	if err := os.Rename(k6File, k6File+".bak-pre-kimi.8"); err != nil {
 		t.Fatalf("rename kimi.6 .so: %v", err)
 	}
 	kap400WritePluginFile(t, k7File, candPath)
 	kap400ApplyYAML(t, h, pluginsDir, nil)
-	kap400AssertVersion(t, h, "0.4.4-kimi.7")
+	kap400AssertVersion(t, h, "0.4.4-kimi.8")
 	codeOff, _ := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
 	_, _, wireK7Off, _ := up.snapshot()
 	if codeOff != http.StatusBadRequest || !bytes.Equal(wireK7Off, wireKimi6) {
@@ -715,7 +715,7 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 		if err := json.Unmarshal([]byte(joinedM), &mdoc); err != nil {
 			t.Fatalf("manifest JSON parse failed: %v", err)
 		}
-		if mdoc["version"] != "0.4.4-kimi.7" || mdoc["v"] != float64(1) || mdoc["source_format"] != "openai-response" || mdoc["to_format"] != "openai-response" {
+		if mdoc["version"] != "0.4.4-kimi.8" || mdoc["v"] != float64(1) || mdoc["source_format"] != "openai-response" || mdoc["to_format"] != "openai-response" {
 			t.Fatalf("manifest metadata mismatch: version=%v v=%v src=%v to=%v", mdoc["version"], mdoc["v"], mdoc["source_format"], mdoc["to_format"])
 		}
 		if mdoc["max_output_tokens"] != float64(512) {
@@ -845,7 +845,7 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 	if err := os.Rename(k7File, k7File+".rolled-back"); err != nil {
 		t.Fatalf("rename candidate away: %v", err)
 	}
-	if err := os.Rename(k6File+".bak-pre-kimi.7", k6File); err != nil {
+	if err := os.Rename(k6File+".bak-pre-kimi.8", k6File); err != nil {
 		t.Fatalf("restore kimi.6 .so: %v", err)
 	}
 	kap400ApplyYAML(t, h, pluginsDir, nil)

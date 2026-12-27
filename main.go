@@ -75,7 +75,7 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4-kimi.7"
+	pluginVersion = "0.4.4-kimi.8"
 )
 
 type pluginConfig struct {
@@ -349,7 +349,7 @@ func pluginRegistration() registration {
 				{Name: "debug_stream_timing", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：把 response.normalize_after 每片耗时汇总打到 CPA stderr（avg/max）。默认关闭。"},
 				{Name: "kimi400_manifest", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：仅在 Kimi 路径输出无内容/无描述的脱敏字段路径、类型、大小与配对哈希清单到 stderr（不含提示词、工具参数/输出、原始 call_id）。默认关闭。"},
 				{Name: "kimi_reasoning_input_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：移除 reasoning 输入项上非 Kimi 输入 schema 的 encrypted_content 字段及显式 null content（保留 summary 与非空 content 原文）。默认关闭。"},
-				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：把 agent_message 展平为 user 消息时仅保留 Kimi 合法内容部件（input_text/input_image，保留全部可读文本），避免把 encrypted_content 部件原样送入 Kimi。默认关闭。"},
+				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：将 agent_message 展平为 user 消息，保留合法 input_text、output_text（转为 input_text）及 input_image。省略全部 encrypted_content 和其他不支持或无效部件，可能丢失明文委派任务及文件等上下文；属于有损兼容，不是安全的完整上下文迁移。默认关闭。"},
 			},
 		},
 		Capabilities: registrationCapability{
