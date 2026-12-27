@@ -28,3 +28,6 @@ plugins:
       # 纯被省略内容且带非空 From/To 标签时仅保留 From...to 标签文字（无占位符；原生 Message Type 等头部或标签保留不等于任务保留）；无标签时仅输出占位符 [non-text agent content omitted]。
       # 回滚方式：改回 false 或删除该键（恢复旧展平行为，原样转发 encrypted_content，并可能恢复 Kimi 400）。
       kimi_agent_message_content_compat: false
+      # 实验严格模式（默认 false）：拒绝不能安全展平的 agent_message；不猜测 encrypted_content 明密文。
+      # 必须先在支持 schema>=2 的确切宿主与网关验证拒绝/重试行为；不是生产配置建议。
+      kimi_agent_message_reject_lossy: false

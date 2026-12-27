@@ -91,6 +91,7 @@ type pluginConfig struct {
 	Kimi400Manifest               bool `yaml:"kimi400_manifest"`
 	KimiReasoningInputCompat      bool `yaml:"kimi_reasoning_input_compat"`
 	KimiAgentMessageContentCompat bool `yaml:"kimi_agent_message_content_compat"`
+	KimiAgentMessageRejectLossy   bool `yaml:"kimi_agent_message_reject_lossy"`
 }
 
 func defaultPluginConfig() pluginConfig {
@@ -122,9 +123,13 @@ type configOverlay struct {
 	Kimi400Manifest               *bool    `yaml:"kimi400_manifest"`
 	KimiReasoningInputCompat      *bool    `yaml:"kimi_reasoning_input_compat"`
 	KimiAgentMessageContentCompat *bool    `yaml:"kimi_agent_message_content_compat"`
+	KimiAgentMessageRejectLossy   *bool    `yaml:"kimi_agent_message_reject_lossy"`
 }
 
 var currentConfig atomic.Value
+
+// Distinct from malformed legacy config: never silently accept unsupported strict mode.
+var errKimiTerminationSchema = fmt.Errorf("kimi_agent_message_reject_lossy requires host termination schema version >= 2")
 
 func loadedConfig() pluginConfig {
 	if cfg, ok := currentConfig.Load().(pluginConfig); ok {
@@ -147,7 +152,8 @@ type envelopeError struct {
 }
 
 type lifecycleRequest struct {
-	ConfigYAML []byte `json:"config_yaml"`
+	ConfigYAML    []byte `json:"config_yaml"`
+	SchemaVersion uint32 `json:"schema_version,omitempty"`
 }
 
 type registration struct {
@@ -220,7 +226,9 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 	case pluginabi.MethodPluginRegister, pluginabi.MethodPluginReconfigure:
 		// A malformed config must not eject the plugin from the host: keep the
 		// previous (or default) config and register successfully anyway.
-		_ = configure(request)
+		if err := configure(request); err == errKimiTerminationSchema {
+			return nil, err
+		}
 		return okEnvelope(pluginRegistration())
 	case pluginabi.MethodPluginShutdown:
 		return okEnvelope(struct{}{})
@@ -281,6 +289,12 @@ func configure(raw []byte) error {
 		if overlay.KimiAgentMessageContentCompat != nil {
 			cfg.KimiAgentMessageContentCompat = *overlay.KimiAgentMessageContentCompat
 		}
+		if overlay.KimiAgentMessageRejectLossy != nil {
+			cfg.KimiAgentMessageRejectLossy = *overlay.KimiAgentMessageRejectLossy
+		}
+		if cfg.KimiAgentMessageRejectLossy && req.SchemaVersion < kimiTerminationSchemaVersion {
+			return errKimiTerminationSchema
+		}
 		// Explicit empty models/tools lists match nothing (fail-closed).
 		// Absent keys keep defaults from defaultPluginConfig.
 		if overlay.Models != nil {
@@ -331,8 +345,12 @@ func matchesAny(patterns []string, value string) bool {
 }
 
 func pluginRegistration() registration {
+	schemaVersion := pluginabi.SchemaVersion
+	if loadedConfig().KimiAgentMessageRejectLossy {
+		schemaVersion = kimiTerminationSchemaVersion
+	}
 	return registration{
-		SchemaVersion: pluginabi.SchemaVersion,
+		SchemaVersion: schemaVersion,
 		Metadata: pluginapi.Metadata{
 			Name:             pluginName,
 			Version:          pluginVersion,
@@ -350,6 +368,7 @@ func pluginRegistration() registration {
 				{Name: "kimi400_manifest", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：仅在 Kimi 路径输出无内容/无描述的脱敏字段路径、类型、大小与配对哈希清单到 stderr（不含提示词、工具参数/输出、原始 call_id）。默认关闭。"},
 				{Name: "kimi_reasoning_input_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：移除 reasoning 输入项上非 Kimi 输入 schema 的 encrypted_content 字段及显式 null content（保留 summary 与非空 content 原文）。默认关闭。"},
 				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：将 agent_message 展平为 user 消息，保留合法 input_text、output_text（转为 input_text）及 input_image。省略全部 encrypted_content 和其他不支持或无效部件，可能丢失明文委派任务及文件等上下文；属于有损兼容，不是安全的完整上下文迁移。默认关闭。"},
+				{Name: "kimi_agent_message_reject_lossy", Type: pluginapi.ConfigFieldTypeBoolean, Description: "实验开关（默认关闭）：仅在 Kimi 路径拒绝未验证 encrypted_content 及任何不能安全展平的 agent_message 内容；合法文字/图片继续展平。要求宿主 RPC schema >=2 及实机离线验证；拒绝不代表全局禁用网关重试。"},
 			},
 		},
 		Capabilities: registrationCapability{
@@ -385,10 +404,21 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 	k400Scope := kimi400RequestScope(cfg, req.ToFormat, req.RequestedModel, req.Model, req.Body)
 	inBody := req.Body
 	changed := false
-	if k400Scope && cfg.KimiAgentMessageContentCompat {
+	strictAgentMessage := k400Scope && cfg.KimiAgentMessageRejectLossy
+	hasAgentMessage := false
+	if strictAgentMessage {
+		var reason agentGuardReason
+		hasAgentMessage, reason = checkKimiAgentMessageSafety(inBody)
+		if reason != "" {
+			return kimiAgentTermination(reason)
+		}
+	}
+	if k400Scope && (cfg.KimiAgentMessageContentCompat || strictAgentMessage) {
 		if b, ok := rewriteKimiAgentMessagesCompat(inBody); ok {
 			inBody = b
 			changed = true
+		} else if strictAgentMessage && hasAgentMessage {
+			return kimiAgentTermination(guardRewriteFailed)
 		}
 	}
 	newBody, rewrote := rewriteRequestBody(cfg, inBody)
