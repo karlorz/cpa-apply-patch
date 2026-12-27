@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.4-kimi.9 — 2026-12-27 (private staging candidate, unpublished)
+
+- New default-off `kimi_agent_message_reject_lossy` rejects ambiguous and unsupported Kimi Responses agent-message parts via the host request-scoped 422 contract instead of silent omission. It does not restore encrypted context or hidden state; existing B compatibility is still lossy if separately enabled.
+- Actual strict rollout requires the matching native CPA v8.1.38-2 candidate with reserved-code egress provenance and New API v0.13.2-10 trusted route terminal behavior. No canonical Plugin Store registry promotion, tag, push, CI or deployment authorized by this source metadata.
+- Versioned private artifact and full native Linux fixture must be requalified at final source digest.
+
 ## v0.4.4-kimi.8 — 2026-12-27 (release candidate; existing compatibility, no new request behavior)
 
 - Package the already deployed v0.4.4-kimi.7 compatibility behavior into a separately versioned, registry-discoverable release candidate. Default flags and request/response transforms are unchanged; do not confuse this with a new lossless delegation/failover fix.

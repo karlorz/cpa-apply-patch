@@ -20,7 +20,7 @@ jobs:
       - name: Check formatting of changed Go sources
         run: |
           set -euo pipefail
-          out="$(gofmt -l main.go kimi400.go orphan_output_test.go kimi400_test.go)"
+          out="$(gofmt -l main.go kimi400.go kimi_semantic_guard.go kimi_semantic_guard_test.go orphan_output_test.go kimi400_test.go)"
           if [ -n "$out" ]; then
             echo "gofmt required for: $out" >&2
             exit 1
@@ -32,11 +32,11 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: Build linux/arm64 c-shared plugin via Makefile
-        run: make build VERSION=0.4.4-kimi.8
+        run: make build VERSION=0.4.4-kimi.9
       - name: Verify ELF aarch64, C ABI exports, and record sha256
         run: |
           set -euo pipefail
-          SO="dist/cpa-apply-patch-v0.4.4-kimi.8.so"
+          SO="dist/cpa-apply-patch-v0.4.4-kimi.9.so"
           python3 - "$SO" <<'PY'
           import sys
           data = open(sys.argv[1], "rb").read()
@@ -49,10 +49,10 @@ jobs:
           sha256sum "$SO" | tee "$SO.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.8-linux-arm64
+          name: cpa-apply-patch-v0.4.4-kimi.9-linux-arm64
           path: |
-            dist/cpa-apply-patch-v0.4.4-kimi.8.so
-            dist/cpa-apply-patch-v0.4.4-kimi.8.so.sha256
+            dist/cpa-apply-patch-v0.4.4-kimi.9.so
+            dist/cpa-apply-patch-v0.4.4-kimi.9.so.sha256
             unit-test.log
           if-no-files-found: error
           retention-days: 14
@@ -69,7 +69,7 @@ jobs:
           cache: true
       - uses: actions/download-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.8-linux-arm64
+          name: cpa-apply-patch-v0.4.4-kimi.9-linux-arm64
           path: candidate
       - name: Checkout baseline kimi.5 source (af60cb3, matches live Author metadata)
         uses: actions/checkout@v4
@@ -102,16 +102,16 @@ jobs:
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
-          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.8.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so"
           export CPA_APPLY_PATCH_BASELINE_SO="$GITHUB_WORKSPACE/baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so"
-          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.8.so.sha256)
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.9.so.sha256)
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiOrphanFakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-test.log"
       - name: Run generic-400 Kimi strict-contract fake-wire harness
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
-          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.8.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so"
           export CPA_APPLY_PATCH_KIMI6_SO="$GITHUB_WORKSPACE/baseline-kimi6-src/dist/cpa-apply-patch-v0.4.4-kimi.6.so"
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiGeneric400FakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-400-test.log"
@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum \
-            candidate/dist/cpa-apply-patch-v0.4.4-kimi.8.so \
+            candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so \
             baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so \
             baseline-kimi6-src/dist/cpa-apply-patch-v0.4.4-kimi.6.so \
             | tee artifact-sha256.txt
@@ -134,3 +134,31 @@ jobs:
             artifact-sha256.txt
           if-no-files-found: error
           retention-days: 14
+
+  semantic-request-scope:
+    runs-on: ubuntu-24.04-arm
+    needs: [unit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpa-apply-patch-v0.4.4-kimi.9-linux-arm64
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          repository: karlorz/CLIProxyAPI
+          ref: v8.1.38-1
+          path: cpa-guard-host
+      - name: Verify exact baseline native host and run semantic guard (HTTP/SSE handler)
+        run: |
+          set -euo pipefail
+          test "$(git -C cpa-guard-host rev-parse HEAD)" = "3a7ee55b964cfdcadfe4892c8ead482663b265af"
+          cp ci/fakewire/kimi_semantic_guard_host_test.go.txt cpa-guard-host/internal/pluginhost/zz_kimi_semantic_guard_host_test.go
+          export CPA_KIMI_SEMANTIC_GUARD_ARTIFACT="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so"
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.9.so.sha256)
+          cd cpa-guard-host
+          go test -tags cpa_fakewire_harness -count=1 -v -timeout 5m -run '^Test(KimiSemanticGuardActualHost|RequestInterceptorTerminationStopsChain)$' ./internal/pluginhost

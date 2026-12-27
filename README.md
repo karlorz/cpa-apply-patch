@@ -2,6 +2,8 @@
 
 > **karlorz fork** of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Tagged baseline `v0.4.4-kimi.5`. Adds a Kimi/DeepSeek Responses bridge for Codex `apply_patch` **and** `exec`, restores `custom_tool_call` on openai-response passthrough, and flattens MultiAgentV2 `agent_message` items. Upstream README below is unchanged except for the Kimi config keys, directory listing, and the Kimi generic-400 section. Current development branch `prodops/kimi-generic400-v0.4.4-kimi.7` adds default-off `kimi.6` (`repair_orphan_tool_outputs`) and `kimi.7` (`kimi400_manifest`, `kimi_reasoning_input_compat`, `kimi_agent_message_content_compat`) flags; `kimi.6` and `kimi.7` are development versions without tags/releases, and `registry.json` is unchanged.
 >
+> **v0.4.4-kimi.9 private staging candidate (not released):** strict default-off fail-closed semantic guard; companion CPA/New API candidates required for safe activation. Existing store registry remains unchanged; the registry file here is staging-only until separately approved promotion. This is not encrypted context restoration.
+>
 > Plugin Store source: `https://raw.githubusercontent.com/karlorz/cpa-apply-patch/refs/heads/kimi/registry.json`
 > **v0.4.4-kimi.8 candidate:** packaging and honest metadata for the previously deployed v0.4.4-kimi.7 compatibility behavior, not a new semantic fix. When enabled, the Kimi agent-message filter is lossy and can remove plaintext delegation stored in an encrypted_content part. Never use this as proof of full context preservation or as an automatic means of recovering persisted OpenAI state.
 

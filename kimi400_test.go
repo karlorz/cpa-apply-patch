@@ -655,7 +655,7 @@ func TestKimi400ManifestPrivacyAndCounts(t *testing.T) {
 	if err := json.Unmarshal([]byte(line), &m); err != nil {
 		t.Fatalf("manifest line is not JSON: %v; line=%s", err, line)
 	}
-	if m["version"] != "0.4.4-kimi.8" {
+	if m["version"] != "0.4.4-kimi.9" {
 		t.Fatalf("manifest version mismatch: %v", m["version"])
 	}
 	if m["include_has_reasoning_encrypted_content"] != true {
