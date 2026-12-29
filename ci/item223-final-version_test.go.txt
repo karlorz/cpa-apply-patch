@@ -1,0 +1,118 @@
+//go:build cpa_fakewire_harness && cgo && linux
+
+package pluginhost_test
+
+import (
+"bytes"
+"context"
+"crypto/sha256"
+"encoding/hex"
+"fmt"
+"os"
+"path/filepath"
+"runtime"
+"testing"
+"time"
+
+"github.com/MoeForge/moego/json"
+"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+"gopkg.in/yaml.v3"
+)
+
+func TestKAPKTDImmutableFinalVersionSwapRollback(t *testing.T) {
+const id = "cpa-apply-patch"
+const baselineVersion = "0.4.4-kimi.9"
+const finalVersion = "0.4.4-kimi.10"
+const baselineDigest = "a6bd30895b2e1ceab353ed780fb24c3a8e3c9ad94cddfbb1bd27c6dcaeefa8f5"
+if runtime.GOOS != "linux" || runtime.GOARCH != "arm64" {
+t.Fatal("qualification requires linux/arm64")
+}
+readArtifact := func(key, want string) []byte {
+t.Helper()
+p := os.Getenv(key)
+if p == "" {
+t.Fatalf("missing %s", key)
+}
+b, err := os.ReadFile(p)
+if err != nil {
+t.Fatal(err)
+}
+sum := sha256.Sum256(b)
+if hex.EncodeToString(sum[:]) != want {
+t.Fatalf("artifact digest mismatch for %s", key)
+}
+return b
+}
+finalDigest := os.Getenv("CPA_KTD_FINAL_SHA256")
+if len(finalDigest) != 64 || finalDigest == baselineDigest {
+t.Fatal("final artifact must have a distinct exact digest")
+}
+baseline := readArtifact("CPA_KTD_BASELINE_SO", baselineDigest)
+final := readArtifact("CPA_KTD_CANDIDATE_SO", finalDigest)
+dir := t.TempDir()
+pdir := filepath.Join(dir, runtime.GOOS, runtime.GOARCH)
+if err := os.MkdirAll(pdir, 0700); err != nil {
+t.Fatal(err)
+}
+baseFile := filepath.Join(pdir, id+"-v"+baselineVersion+".so")
+finalFile := filepath.Join(pdir, id+"-v"+finalVersion+".so")
+if err := os.WriteFile(baseFile, baseline, 0700); err != nil {
+t.Fatal(err)
+}
+h := pluginhost.New()
+t.Cleanup(h.ShutdownAll)
+ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancel()
+var lastGeneration uint64
+apply := func(version, digest string) {
+t.Helper()
+cfg := &config.Config{}
+text := fmt.Sprintf("plugins:\n  enabled: true\n  dir: %q\n  configs:\n    cpa-apply-patch:\n      enabled: true\n      backend_kimi: true\n      models: [\"*\"]\n      tools: [\"apply_patch\", \"exec\"]\n      kimi_agent_message_reject_lossy: true\n      kimi_agent_message_content_compat: false\n      store:\n        version: %q\n", dir, version)
+if err := yaml.Unmarshal([]byte(text), cfg); err != nil {
+t.Fatal(err)
+}
+h.ApplyConfig(ctx, cfg)
+if !h.PluginLoaded(id) {
+t.Fatal("selected plugin not loaded")
+}
+infos := h.RegisteredPlugins()
+if len(infos) != 1 || infos[0].ID != id || infos[0].Fused || infos[0].Metadata.Version != version || infos[0].ArtifactSHA256 != digest {
+t.Fatalf("selected registration mismatch: version=%s records=%+v", version, infos)
+}
+if infos[0].RuntimeGeneration == 0 || infos[0].RuntimeGeneration == lastGeneration {
+t.Fatal("selection did not create a distinct runtime generation")
+}
+lastGeneration = infos[0].RuntimeGeneration
+selected, err := pluginhost.DiscoverPluginFiles(dir, map[string]string{id: version})
+if err != nil || len(selected) != 1 || selected[0].Version != version || filepath.Base(selected[0].Path) != id+"-v"+version+".so" {
+t.Fatalf("file selection mismatch: version=%s selected=%+v err=%v", version, selected, err)
+}
+t.Logf("KAPKTD_FINAL_SWAP version=%s artifact_sha256=%s generation=%d", version, digest, lastGeneration)
+}
+apply(baselineVersion, baselineDigest)
+if err := os.WriteFile(finalFile, final, 0700); err != nil {
+t.Fatal(err)
+}
+apply(finalVersion, finalDigest)
+f := kapktdNewConductor(t, h, "kimi-ktd-final-swap")
+payload := []byte(`{"model":"kimi-ktd-final-swap","stream":false,"tools":[{"type":"function","name":"same","parameters":{"type":"object"}},{"type":"function","name":"same","parameters":{"type":"object"}}],"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"FINAL_SWAP_SYNTHETIC"}]}]}`)
+body, _, eMsg := f.handler.ExecuteWithAuthManager(ctx, "openai-response", f.model, payload, "")
+if eMsg != nil || !bytes.Contains(body, []byte("KTD_FAKE_OK")) || f.upstream.count() != 1 || f.countHost.after.Load() != 1 {
+t.Fatalf("final selected plugin did not complete exactly one synthetic request: err=%+v", eMsg)
+}
+var wire map[string]any
+if err := json.Unmarshal(f.upstream.lastBody(), &wire); err != nil {
+t.Fatal(err)
+}
+if tools, ok := wire["tools"].([]any); !ok || len(tools) != 1 || kapktdNamedFunctionCount(tools, "same") != 1 {
+t.Fatal("final selected plugin did not deduplicate final wire tools")
+}
+apply(baselineVersion, baselineDigest)
+for p, want := range map[string][]byte{baseFile: baseline, finalFile: final} {
+got, err := os.ReadFile(p)
+if err != nil || !bytes.Equal(got, want) {
+t.Fatalf("retained plugin file changed: %s err=%v", filepath.Base(p), err)
+}
+}
+}

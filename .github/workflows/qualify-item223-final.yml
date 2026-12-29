@@ -1,0 +1,1372 @@
+name: qualify-item223-final
+
+# Preparation only; execution requires exact construction/publication/run authority.
+# Control lives on kimi; tested source is the separately admitted .10 child.
+# Exactly two serial ARM64 jobs, 15min each, one attempt, no deployment.
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: Exact final-version sole child of 1dd3cf39; future construction grant required
+        required: true
+        type: string
+      expected_tree:
+        description: Exact fixed final-version source tree from the reviewed eight-path proposal
+        required: true
+        type: string
+
+      expected_control:
+        description: Exact registered control commit on kimi; distinct from tested source
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: item223-final-${{ inputs.expected_head }}
+  cancel-in-progress: false
+
+env:
+  FINAL_SOURCE_TREE: 1361fdac3d31bcac74ee6fa247b5040120cea8c8
+  GO_VERSION_PIN: '1.26.10'
+  CANDIDATE_VERSION: 0.4.4-kimi.10
+  BASE_PARENT_COMMIT: 1dd3cf399db0dbc0351fbc5b64effef26b544f65
+  BASE_PARENT_TREE: 047864dc040cb5e5c57e89930b7f3e54638cb907
+  HOST_COMMIT: 451fa226b3e6b1e7eb3def52e75604b898d5d44a
+  HOST_TREE: 74e1e49023e1a3dc96a4872d0f58262c936e887f
+  GOTOOLCHAIN: local
+  GIT_OPTIONAL_LOCKS: '0'
+  GIT_NO_LAZY_FETCH: '1'
+  GOCACHE: ${{ github.workspace }}/item223-cache/build
+  GOMODCACHE: ${{ github.workspace }}/item223-cache/mod
+  TMPDIR: ${{ github.workspace }}/item223-cache/tmp
+  CONTROL_COMMIT: ${{ inputs.expected_control }}
+  EVIDENCE_DIR: ${{ github.workspace }}/evidence
+
+jobs:
+  unit-build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    outputs:
+      payload_artifact_id: ${{ steps.upload_payload.outputs.artifact-id }}
+    steps:
+      - name: Attempt-1 zero-retry and dispatch-only guard
+        id: attempt_guard
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REPO: ${{ github.repository }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          SOURCE_HEAD: ${{ inputs.expected_head }}
+          SOURCE_TREE: ${{ inputs.expected_tree }}
+        run: |
+          set -euo pipefail
+          test "$RUN_ATTEMPT" = "1"
+          test "$EVENT_NAME" = "workflow_dispatch"
+          test "$EVENT_REPO" = "karlorz/cpa-apply-patch"
+          test "$EVENT_REF" = "refs/heads/kimi"
+          [[ "$CONTROL_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$EVENT_SHA" = "$CONTROL_COMMIT"
+          test "$WORKFLOW_SHA" = "$CONTROL_COMMIT"
+          mkdir -p "$TMPDIR" "$EVIDENCE_DIR"
+          printf 'CONTROL_COMMIT=%s SOURCE_HEAD=%s SOURCE_TREE=%s ATTEMPT=1\n' "$CONTROL_COMMIT" "$SOURCE_HEAD" "$SOURCE_TREE"
+
+      - name: Checkout registered control without persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: control
+
+      - name: Verify exact control checkout
+        run: |
+          set -euo pipefail
+          test "$(git -C control rev-parse HEAD)" = "$CONTROL_COMMIT"
+          test -z "$(git -C control status --porcelain)"
+          test -z "$(git -C control ls-files --others)"
+
+      - name: Checkout exact candidate commit into src subdirectory
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.expected_head }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: src
+
+      - name: Initialize external evidence directory outside checkout src
+        id: evidence_init
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          for f in gofmt.log vet.log unit-test.log build-abi.log nm-dynamic.log; do
+            : > "$EVIDENCE_DIR/$f"
+          done
+
+      - name: Exact commit/tree/direct-parent 1dd3cf39 sole-child admission before any output in src
+        id: admission
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: |
+          set -euo pipefail
+          export GIT_OPTIONAL_LOCKS=0
+          [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$EXPECTED_TREE" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_HEAD" != "d86597d8747c2e16c1316480f87b5a3604fdbc5c"
+          test "$(git -C src rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git -C src rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+          test "$EXPECTED_TREE" = "$FINAL_SOURCE_TREE"
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          expected = {'ci/fakewire/kimi_generic400_fakewire_test.go.txt': {'pre_blob': '9a7808eb0f74a895c07b8b6f15c22403379100c5', 'post_blob': '1b3d5bfd34f6c05691f889f58a768a86c70c59f0', 'post_sha256': '0b37f68ca892d7fb64b0261e4a199a9757b94c6f192b2f75f668b0c3f2b58390'}, 'ci/fakewire/kimi_orphan_fakewire_test.go.txt': {'pre_blob': 'd88a0b27f2bc0923c20c0b3373264f804dfdf22a', 'post_blob': 'ea40f3c8f2417be378d752b555b1c131265b177b', 'post_sha256': 'ee07843323e971ae7039501771be78a0d484f0870c8d60885cb144d157d326fe'}, 'ci/fakewire/kimi_semantic_guard_host_test.go.txt': {'pre_blob': '5a3c1b18618e4d9ad091c96e89c7b5245b3bd3a8', 'post_blob': 'c96e550dae8dd6ee5c7586c354103900e1c50039', 'post_sha256': 'e6e048c37f190a26c2343d7c96e9116cdb6c7658e604e5957f7f673912878ed5'}, 'ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt': {'pre_blob': 'cb0da204db695f22069557762dda13eae9d5f9f9', 'post_blob': 'd4e69fbc46f10b533f065790136c010ef2fdc74e', 'post_sha256': 'c8e5a14b137338a7c14263efa7ce8baea01b99865fe6bb7a0645058f0863dc34'}, 'kimi400_test.go': {'pre_blob': 'a811d4994adb88ff32b4de6d56ef9549a712156d', 'post_blob': '57363c6e7d2485bfe67f370824df32d48f7cc640', 'post_sha256': '1fbcfcc6b5269e4bb10668b8410833a62db46f2ad08701577f3099e91683d406'}, 'main.go': {'pre_blob': '53844cfc957b161792f5d1fbfe856c6178a15b9b', 'post_blob': '7bc6abb24bc44784ed6b5af9839b94875c88d770', 'post_sha256': '3c5cbb159917a1370af8aa4bc2c5c9d5b20fd2f4179ff17368792f8a5157e3fb'}, 'orphan_output_test.go': {'pre_blob': 'cf1b2d39a52be82801ddc8982ab4543159cb106d', 'post_blob': 'e0c322324ed14b8ea63068e6989802cf3213306d', 'post_sha256': '1ef9cccb1bc525e52f4c522d65b54385fd63651e9df41d943c2ea5818d9d2b71'}, 'registry.json': {'pre_blob': '68aa49eb6edaa437bb41699cfb541a57aedfe2cf', 'post_blob': 'acb332c9b95fef56a9d75165445e3b243adfe75a', 'post_sha256': '47c080a65d5034b763a4979db4d378bf3b04ccaf8edda35d55044f2930af83b5'}}
+          def git(*args):
+              return subprocess.check_output(['git', '-C', 'src', *args])
+          changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
+          assert sorted(changed) == sorted(expected), changed
+          for rel, pins in expected.items():
+              assert git('rev-parse', 'HEAD^:' + rel).decode().strip() == pins['pre_blob'], rel
+              assert git('rev-parse', 'HEAD:' + rel).decode().strip() == pins['post_blob'], rel
+              assert hashlib.sha256(open('src/' + rel, 'rb').read()).hexdigest() == pins['post_sha256'], rel
+          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'eight_blob_delta_verified': True}
+          open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-source-admission.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
+          print(json.dumps(receipt, sort_keys=True))
+          PY
+          test "$(git -C src rev-parse 'HEAD^')" = "$BASE_PARENT_COMMIT"
+          test "$(git -C src rev-parse 'HEAD^^{tree}')" = "$BASE_PARENT_TREE"
+          test "$(git -C src rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')" = "2"
+          test -z "$(git -C src status --porcelain)"
+          test -z "$(git -C src ls-files --others)"
+          test -z "$(git -C src ls-files --others --ignored --exclude-standard)"
+          python3 - <<'PY'
+          import json, os
+          out = {
+              'clean_checkout_verified': True,
+              'untracked_files_before_outputs': [],
+              'untracked_files_including_ignored_before_outputs': [],
+              'candidate_head': os.environ['EXPECTED_HEAD'],
+              'candidate_tree': os.environ['EXPECTED_TREE'],
+              'parent_commit': '1dd3cf399db0dbc0351fbc5b64effef26b544f65',
+              'base_tree': '047864dc040cb5e5c57e89930b7f3e54638cb907',
+              'admission_contract': 'final_version_child_1dd3cf39_exact_tree',
+              'direct_base_only': True,
+              'requires_exact_child_of_preserved_diagnostic': True,
+              'frozen_v2_commit_preserved': 'd86597d8747c2e16c1316480f87b5a3604fdbc5c',
+              'construction_grant_separate': True,
+              'execution_route_authorized_by_this_workflow': False,
+              'evidence_outside_checkout': True,
+          }
+          open(os.path.join(os.environ['EVIDENCE_DIR'], 'admission.json'), 'w').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          PY
+
+      - name: Source contract, 15 unit test list, and fakewire fixture-ledger static agreement
+        id: source_contract
+        working-directory: src
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, re
+          ev = os.environ['EVIDENCE_DIR']
+          head = os.environ['EXPECTED_HEAD']
+          tree = os.environ['EXPECTED_TREE']
+          main_src = open('main.go', encoding='utf-8').read()
+          assert 'pluginVersion = "0.4.4-kimi.10"' in main_src, 'final immutable plugin version must be .10'
+          p_guard = main_src.index('if strictAgentMessage {')
+          p_strict_ret = main_src.index('return kimiAgentTermination(reason)')
+          p_preflight = main_src.index('preflightKimiToolDeclarations(inBody)')
+          p_compat = main_src.index('rewriteKimiAgentMessagesCompat(inBody)')
+          p_bridge = main_src.index('newBody, rewrote := rewriteRequestBody(cfg, inBody)')
+          p_reason = main_src.index('if k400Scope && cfg.KimiReasoningInputCompat {')
+          p_dedup = main_src.index('dedupKimiToolDeclarations(newBody, origToolEvidence)')
+          p_manifest = main_src.index('safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, newBody, toolDedupStats)', p_dedup)
+          assert p_guard < p_strict_ret < p_preflight < p_compat < p_bridge < p_reason < p_dedup < p_manifest, (p_guard, p_strict_ret, p_preflight, p_compat, p_bridge, p_reason, p_dedup, p_manifest)
+          ktd = open('kimi_tool_dedup.go', encoding='utf-8').read()
+          assert 'kimi_tool_declaration_conflict' in ktd
+          assert 'bytes.Equal(prevCanon, el.canon)' in ktd, 'preflight must compare original canonical bytes'
+          assert 'bytes.Equal(prev.canonPost, ce.canon)' in ktd, 'Stage 2 must compare post canonical bytes'
+          assert 'dec.UseNumber()' in ktd
+          assert 'origMap[ce.emittedName]' in ktd, 'Stage 2 must consume immutable original evidence'
+          pf_start = ktd.index('func preflightKimiToolDeclarationsWithBudget(')
+          pf_end = ktd.index('\nfunc ', pf_start + 10)
+          pf_body = ktd[pf_start:pf_end]
+          assert 'sjson.' not in pf_body and 'SetRawBytes' not in pf_body and 'rewriteRequestBody' not in pf_body, 'preflight must not rewrite history or tools'
+
+          files = [
+              'main.go',
+              'kimi400.go',
+              'kimi400_test.go',
+              'kimi_semantic_guard.go',
+              'kimi_tool_dedup.go',
+              'kimi_tool_dedup_test.go',
+              '.github/workflows/ci.yml',
+              '.github/workflows/qualify-tool-dedup.yml',
+              'ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt',
+              'ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt',
+              'go.mod',
+          ]
+          import subprocess
+          required_files = files
+          files = sorted(x for x in subprocess.check_output(['git', 'ls-files', '-z']).decode().split('\0') if x)
+          assert set(required_files).issubset(files)
+          for fn in files:
+              assert os.path.isfile(fn), fn
+          ci_sha = hashlib.sha256(open('.github/workflows/ci.yml', 'rb').read()).hexdigest()
+          assert ci_sha == '858969b787e4075318528b1a97a988bd6350663b763ebf7ed439df051f69c7a4', 'legacy ci.yml must remain untouched'
+
+          test_src = open('kimi_tool_dedup_test.go', encoding='utf-8').read()
+          required_tests = [
+              'TestKimiToolDedupSameArrayAndAdditionalEquivalent',
+              'TestKimiToolDedupKeyOrderEqualButOneNotOnePointZero',
+              'TestKimiToolDedupFieldConflicts',
+              'TestKimiToolDedupDuplicateKeysSurrogatesAndTrailingData',
+              'TestKimiToolDedupNamespaceNonMergeAndUncappedQualification',
+              'TestKimiToolDedupToolSearchOutputCoverage',
+              'TestKimiToolDedupGuard422Precedence',
+              'TestKimiToolDedupNonKimiAndNonScopeByteIdentity',
+              'TestKimiToolDedupCustomToolNamesCallIDIndexAndSSEParity',
+              'TestKimiToolDedupManifestPrivacyAndCounts',
+              'TestKimiToolDedupCanonicalRulesDirect',
+              'TestKimiToolDedupPreflightBeforeLossyBridge',
+              'TestKimiToolDedupHostEmittedNameCollisionKeys',
+              'TestKimiToolDedupContainerAndWrapperValidation',
+              'TestKimiToolDedupSharedBudgetBoundaries',
+          ]
+          for name in required_tests:
+              assert ('func ' + name + '(t *testing.T)') in test_src, name
+
+          fw_modes = ['schemaVersion1_strict_off', 'schemaVersion2_strict_on']
+          fw_conflict_cases = [
+              'description_conflict',
+              'parameters_conflict',
+              'duplicate_key_uncertainty',
+              'bridged_exec_grammar_vs_text',
+              'bridged_apply_patch_custom_vs_function',
+          ]
+          fw_mode_extra_leaves = ['stream_conflict_zero_upstream_no_retry', 'gin_http_constant_redacted_400']
+          exact_leaf_paths = [
+              'TestKAPKTDToolDedupEquivalentFinalWire/' + m for m in fw_modes
+          ] + [
+              'TestKAPKTDToolDedupStreamFinalWireAndRestore/' + m for m in fw_modes
+          ] + [
+              'TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/' + m + '/' + c
+              for m in fw_modes for c in fw_conflict_cases
+          ] + [
+              'TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/' + m + '/' + e
+              for m in fw_modes for e in fw_mode_extra_leaves
+          ] + [
+              'TestKAPKTDToolDedupStrictUnsafePrecedence',
+          ]
+          parent_top_paths = [
+              'TestKAPKTDToolDedupEquivalentFinalWire',
+              'TestKAPKTDToolDedupStreamFinalWireAndRestore',
+              'TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry',
+          ]
+          native_top_paths = [
+              'TestKimiSemanticGuardActualHost',
+              'TestRequestInterceptorTerminationStopsChain',
+          ]
+
+          fw_src = open('ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt', encoding='utf-8').read()
+          for seg in fw_modes + fw_conflict_cases + fw_mode_extra_leaves:
+              assert ('"' + seg + '"') in fw_src, 'ledger segment missing from fakewire source: ' + seg
+          direct_runs = re.findall(r't\.Run\("([^"]*)"', fw_src)
+          assert direct_runs and all(' ' not in x and '/' not in x for x in direct_runs), direct_runs
+          for top in parent_top_paths + ['TestKAPKTDToolDedupStrictUnsafePrecedence']:
+              assert ('func ' + top + '(t *testing.T)') in fw_src, top
+
+          ktd_const = re.search(r'ktdConflictBody = `([^`]+)`', ktd).group(1)
+          fw_const = re.search(r'kapktdWantConflictBody = `([^`]+)`', fw_src).group(1)
+          assert ktd_const == fw_const, 'plugin and fakewire constant conflict bodies must be byte-identical'
+
+          ledger = {
+              'exact_leaf_paths': exact_leaf_paths,
+              'parent_top_paths': parent_top_paths,
+              'native_top_paths': native_top_paths,
+              'expected_conflict_marker_count': len(fw_modes) * len(fw_conflict_cases),
+              'expected_zero_upstream_marker': 'KAPKTD_CONFLICT_ZERO_UPSTREAM',
+              'source_fixture_ledger_static_agreement': True,
+          }
+          wf_bytes = open('../control/.github/workflows/qualify-item223-final.yml', 'rb').read()
+          ctx = {
+              'candidate_head': head,
+              'candidate_tree': tree,
+              'parent_commit': '1dd3cf399db0dbc0351fbc5b64effef26b544f65',
+              'workflow_sha256': hashlib.sha256(wf_bytes).hexdigest(),
+              'source_file_sha256': {fn: hashlib.sha256(open(fn, 'rb').read()).hexdigest() for fn in files},
+              'control_commit': os.environ['CONTROL_COMMIT'],
+              'final_fixture_sha256': hashlib.sha256(open('../control/ci/item223-final-version_test.go.txt', 'rb').read()).hexdigest(),
+              'run_id': os.environ['GITHUB_RUN_ID'],
+              'run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'host_commit': os.environ['HOST_COMMIT'],
+              'host_tree': os.environ['HOST_TREE'],
+              'toolchain_go': os.environ['GO_VERSION_PIN'],
+              'final_version': '0.4.4-kimi.10',
+              'qualification_not_release_or_live_acceptance': True,
+              'required_unit_test_count': len(required_tests),
+          }
+          open(os.path.join(ev, 'evidence-manifest.json'), 'w').write(json.dumps(ctx, indent=2, sort_keys=True) + '\n')
+          open(os.path.join(ev, 'required-unit-tests.txt'), 'w').write('\n'.join(required_tests) + '\n')
+          open(os.path.join(ev, 'required-fakewire-ledger.json'), 'w').write(json.dumps(ledger, indent=2, sort_keys=True) + '\n')
+          PY
+
+      - name: Setup pinned Go toolchain for src module
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.26.10'
+          cache: false
+          cache-dependency-path: src/go.sum
+
+      - name: Verify pinned Linux ARM64 Go toolchain
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "aarch64"
+          test "$(go env GOVERSION)" = "go1.26.10"
+          test "$(go env GOOS)/$(go env GOARCH)" = "linux/arm64"
+          go version
+          cc --version | head -n 1
+
+      - name: gofmt check on all Go sources
+        id: gofmt_step
+        working-directory: src
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t files < <(find . -name '*.go' -not -path './.git/*' -print0)
+          gofmt -l "${files[@]}" | tee "$EVIDENCE_DIR/gofmt.log"
+          test ! -s "$EVIDENCE_DIR/gofmt.log"
+          go version | tee -a "$EVIDENCE_DIR/build-abi.log"
+
+      - name: go vet
+        id: vet_step
+        working-directory: src
+        run: |
+          set -euo pipefail
+          go vet ./... 2>&1 | tee "$EVIDENCE_DIR/vet.log"
+
+      - name: Unit tests with exact top-level PASS ledger (15 authored tests executed here on hosted runner)
+        id: unit_step
+        working-directory: src
+        run: |
+          set -uo pipefail
+          go test -v -count=1 ./... 2>&1 | tee "$EVIDENCE_DIR/unit-test.log"
+          go_rc=${PIPESTATUS[0]}
+          set -e
+          GO_RC="$go_rc" python3 - <<'PY'
+          import json, os, re, sys
+          ev = os.environ['EVIDENCE_DIR']
+          log = open(os.path.join(ev, 'unit-test.log'), encoding='utf-8', errors='replace').read()
+          names = open(os.path.join(ev, 'required-unit-tests.txt')).read().splitlines()
+          per = {}
+          ok = int(os.environ['GO_RC']) == 0 and len(names) == 15
+          for n in names:
+              pc = len(re.findall(r'^--- PASS: ' + re.escape(n) + r'(\s|$)', log, re.M))
+              fc = len(re.findall(r'^--- FAIL: ' + re.escape(n) + r'(\s|$)', log, re.M))
+              sc = len(re.findall(r'^--- SKIP: ' + re.escape(n) + r'(\s|$)', log, re.M))
+              good = pc == 1 and fc == 0 and sc == 0
+              per[n] = {'pass_count': pc, 'fail_count': fc, 'skip_count': sc, 'ok': good}
+              ok = ok and good
+          fail_marker = '--- FAIL:' in log
+          skip_dedup = re.search(r'^\s*--- SKIP:', log, re.M) is not None
+          ok_line = re.search(r'^ok\s+\S+', log, re.M) is not None
+          ok = ok and not fail_marker and not skip_dedup and ok_line
+          ledger = {
+              'go_exit_code': int(os.environ['GO_RC']),
+              'tests': per,
+              'fail_marker_present': fail_marker,
+              'dedup_skip_present': bool(skip_dedup),
+              'package_ok_line_present': bool(ok_line),
+              'ok': ok,
+          }
+          open(os.path.join(ev, 'unit-pass-ledger.json'), 'w').write(json.dumps(ledger, indent=2, sort_keys=True) + '\n')
+          print(json.dumps({'unit_ledger_ok': ok, 'go_exit_code': int(os.environ['GO_RC'])}))
+          if not ok:
+              sys.exit(1)
+          PY
+
+      - name: Build linux/arm64 c-shared plugin via Makefile (final .10 version)
+        id: build_step
+        working-directory: src
+        run: |
+          set -euo pipefail
+          make build VERSION="$CANDIDATE_VERSION" 2>&1 | tee -a "$EVIDENCE_DIR/build-abi.log"
+
+      - name: Verify ELF aarch64 and all four C ABI exports explicitly and bind .so sha256
+        id: abi_step
+        run: |
+          set -euo pipefail
+          SO="src/dist/cpa-apply-patch-v0.4.4-kimi.10.so"
+          test -f "$SO"
+          python3 - "$SO" <<'PY'
+          import sys
+          data = open(sys.argv[1], 'rb').read()
+          assert data[:6] == b'\x7fELF\x02\x01', 'expected 64-bit little-endian ELF'
+          mach = int.from_bytes(data[18:20], 'little')
+          assert mach == 183, f'expected EM_AARCH64 (183), got {mach}'
+          import os
+          with open(os.path.join(os.environ['EVIDENCE_DIR'], 'build-abi.log'), 'a', encoding='utf-8') as f:
+              f.write(f'ELF OK: size={len(data)} machine={mach}\n')
+          PY
+          nm -D "$SO" > "$EVIDENCE_DIR/nm-dynamic.log"
+          python3 - <<'PY'
+          import hashlib, json, os, sys
+          ev = os.environ['EVIDENCE_DIR']
+          p = 'src/dist/cpa-apply-patch-v0.4.4-kimi.10.so'
+          found_t = {}
+          for line in open(os.path.join(ev, 'nm-dynamic.log'), encoding='utf-8', errors='replace'):
+              parts = line.split()
+              if len(parts) >= 3:
+                  typ, name = parts[-2], parts[-1]
+                  if typ == 'T':
+                      found_t[name.split('@', 1)[0]] = True
+          required_exports = ['cliproxy_plugin_init', 'cliproxyPluginCall', 'cliproxyPluginFree', 'cliproxyPluginShutdown']
+          export_checks = {s: found_t.get(s, False) for s in required_exports}
+          data = open(p, 'rb').read()
+          sha = hashlib.sha256(data).hexdigest()
+          mpath = os.path.join(ev, 'evidence-manifest.json')
+          m = json.load(open(mpath, encoding='utf-8')) if os.path.exists(mpath) else {}
+          m['so_artifact_name'] = 'cpa-apply-patch-v0.4.4-kimi.10.so'
+          m['so_sha256'] = sha
+          m['so_size_bytes'] = len(data)
+          m['abi_exports'] = export_checks
+          open(mpath, 'w', encoding='utf-8').write(json.dumps(m, indent=2, sort_keys=True) + '\n')
+          open(os.path.join(ev, 'cpa-apply-patch-v0.4.4-kimi.10.so.sha256'), 'w').write(f'{sha}  cpa-apply-patch-v0.4.4-kimi.10.so\n')
+          missing = [s for s, ok in export_checks.items() if not ok]
+          print(json.dumps({'abi_exports_ok': len(missing) == 0, 'missing_exports': missing, 'so_sha256': sha}))
+          if missing:
+              sys.exit(1)
+          PY
+
+      - name: Post-step tracked-source and untracked-source integrity guard
+        id: integrity_guard
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          BUILD_OUTCOME: ${{ steps.build_step.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          ev = os.environ['EVIDENCE_DIR']
+          env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
+          def g(*args):
+              return subprocess.check_output(['git', '-C', 'src'] + list(args), env=env, text=True).strip()
+          head_now = g('rev-parse', 'HEAD') if os.path.isdir('src') else ''
+          tracked_diff = g('diff', '--name-only', 'HEAD', '--').splitlines() if head_now else ['checkout-missing']
+          staged_diff = g('diff', '--cached', '--name-only').splitlines() if head_now else ['checkout-missing']
+          untracked = sorted(g('ls-files', '--others').splitlines()) if head_now else []
+          allowed = ['dist/cpa-apply-patch-v0.4.4-kimi.10.so'] if os.environ.get('BUILD_OUTCOME') == 'success' else []
+          unexpected = [u for u in untracked if u not in allowed]
+          ok = (head_now == os.environ['EXPECTED_HEAD']) and not tracked_diff and not staged_diff and not unexpected
+          import hashlib
+          with open(os.path.join(ev, 'evidence-manifest.json')) as f:
+              manifest = json.load(f)
+          source_hashes_ok = all(hashlib.sha256(open('src/' + path, 'rb').read()).hexdigest() == digest for path, digest in manifest['source_file_sha256'].items())
+          control_head = subprocess.check_output(['git', '-C', 'control', 'rev-parse', 'HEAD'], env=env, text=True).strip()
+          control_clean = all(not subprocess.check_output(['git', '-C', 'control', *args], env=env) for args in [('diff', '--name-only', 'HEAD'), ('diff', '--name-only'), ('diff', '--cached', '--name-only'), ('ls-files', '--others')])
+          control_hashes_ok = hashlib.sha256(open('control/.github/workflows/qualify-item223-final.yml', 'rb').read()).hexdigest() == manifest['workflow_sha256'] and hashlib.sha256(open('control/ci/item223-final-version_test.go.txt', 'rb').read()).hexdigest() == manifest['final_fixture_sha256']
+          ok = ok and source_hashes_ok and control_clean and control_hashes_ok and control_head == os.environ['CONTROL_COMMIT']
+          out = {
+              'ok': ok,
+              'head_matches': head_now == os.environ['EXPECTED_HEAD'],
+              'tracked_diff_files': tracked_diff,
+              'staged_diff_files': staged_diff,
+              'untracked_files_including_ignored': untracked,
+              'unexpected_untracked_files': unexpected,
+              'allowed_untracked_files': allowed,
+              'all_source_hashes_ok': source_hashes_ok,
+              'control_clean': control_clean,
+              'control_hashes_ok': control_hashes_ok,
+          }
+          os.makedirs(ev, exist_ok=True)
+          open(os.path.join(ev, 'tracked-source-integrity.json'), 'w').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          print(json.dumps({'integrity_ok': ok}))
+          if not ok:
+              sys.exit(1)
+          PY
+
+      - name: Write step outcome summary for obtainable failure receipts
+        if: always()
+        env:
+          O_GUARD: ${{ steps.attempt_guard.outcome }}
+          O_ADM: ${{ steps.admission.outcome }}
+          O_SRC: ${{ steps.source_contract.outcome }}
+          O_GOFMT: ${{ steps.gofmt_step.outcome }}
+          O_VET: ${{ steps.vet_step.outcome }}
+          O_UNIT: ${{ steps.unit_step.outcome }}
+          O_BUILD: ${{ steps.build_step.outcome }}
+          O_ABI: ${{ steps.abi_step.outcome }}
+          O_INTEG: ${{ steps.integrity_guard.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          ev = os.environ['EVIDENCE_DIR']
+          os.makedirs(ev, exist_ok=True)
+          keys = ['GUARD', 'ADM', 'SRC', 'GOFMT', 'VET', 'UNIT', 'BUILD', 'ABI', 'INTEG']
+          out = {k: os.environ.get('O_' + k, 'unknown') for k in keys}
+          open(os.path.join(ev, 'outcome-summary.json'), 'w').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          PY
+
+      - name: Stage verified unit artifact payload outside src
+        id: stage_artifact
+        if: success()
+        run: |
+          set -euo pipefail
+          mkdir -p artifact-payload
+          cp src/dist/cpa-apply-patch-v0.4.4-kimi.10.so artifact-payload/
+          cp "$EVIDENCE_DIR/cpa-apply-patch-v0.4.4-kimi.10.so.sha256" artifact-payload/
+          cp "$EVIDENCE_DIR/evidence-manifest.json" artifact-payload/
+          cp "$EVIDENCE_DIR/required-unit-tests.txt" artifact-payload/
+          cp "$EVIDENCE_DIR/required-fakewire-ledger.json" artifact-payload/
+          test -s artifact-payload/cpa-apply-patch-v0.4.4-kimi.10.so
+          test -s artifact-payload/cpa-apply-patch-v0.4.4-kimi.10.so.sha256
+          test -s artifact-payload/evidence-manifest.json
+
+      - name: Upload verified unit-build artifact (only on full pass)
+        id: upload_payload
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cpa-apply-patch-kimi-dedup-unit-build-${{ inputs.expected_head }}
+          path: artifact-payload
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unit/build logs, ledgers, and failure evidence (always)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cpa-apply-patch-kimi-dedup-unit-build-logs-${{ inputs.expected_head }}
+          path: evidence
+          if-no-files-found: error
+          retention-days: 14
+
+  fakewire-host451:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    needs:
+      - unit-build
+    steps:
+      - name: Attempt-1 zero-retry and dispatch-only guard
+        id: attempt_guard
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REPO: ${{ github.repository }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          SOURCE_HEAD: ${{ inputs.expected_head }}
+          SOURCE_TREE: ${{ inputs.expected_tree }}
+        run: |
+          set -euo pipefail
+          test "$RUN_ATTEMPT" = "1"
+          test "$EVENT_NAME" = "workflow_dispatch"
+          test "$EVENT_REPO" = "karlorz/cpa-apply-patch"
+          test "$EVENT_REF" = "refs/heads/kimi"
+          [[ "$CONTROL_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$EVENT_SHA" = "$CONTROL_COMMIT"
+          test "$WORKFLOW_SHA" = "$CONTROL_COMMIT"
+          mkdir -p "$TMPDIR" "$EVIDENCE_DIR"
+          printf 'CONTROL_COMMIT=%s SOURCE_HEAD=%s SOURCE_TREE=%s ATTEMPT=1\n' "$CONTROL_COMMIT" "$SOURCE_HEAD" "$SOURCE_TREE"
+
+      - name: Checkout registered control without persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: control
+
+      - name: Verify exact control checkout
+        run: |
+          set -euo pipefail
+          test "$(git -C control rev-parse HEAD)" = "$CONTROL_COMMIT"
+          test -z "$(git -C control status --porcelain)"
+          test -z "$(git -C control ls-files --others)"
+
+      - name: Checkout exact candidate commit into src subdirectory
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.expected_head }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: src
+
+      - name: Initialize external evidence directory outside checkout src
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          for f in fakewire-host451.jsonl host-stage-assertions.log failure-note.txt; do
+            : > "$EVIDENCE_DIR/$f"
+          done
+
+      - name: Exact commit/tree/direct-parent 1dd3cf39 sole-child admission for host job
+        id: admission
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: |
+          set -euo pipefail
+          export GIT_OPTIONAL_LOCKS=0
+          test "$EXPECTED_HEAD" != "d86597d8747c2e16c1316480f87b5a3604fdbc5c"
+          test "$(git -C src rev-parse HEAD)" = "$EXPECTED_HEAD"
+          test "$(git -C src rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+          test "$EXPECTED_TREE" = "$FINAL_SOURCE_TREE"
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          expected = {'ci/fakewire/kimi_generic400_fakewire_test.go.txt': {'pre_blob': '9a7808eb0f74a895c07b8b6f15c22403379100c5', 'post_blob': '1b3d5bfd34f6c05691f889f58a768a86c70c59f0', 'post_sha256': '0b37f68ca892d7fb64b0261e4a199a9757b94c6f192b2f75f668b0c3f2b58390'}, 'ci/fakewire/kimi_orphan_fakewire_test.go.txt': {'pre_blob': 'd88a0b27f2bc0923c20c0b3373264f804dfdf22a', 'post_blob': 'ea40f3c8f2417be378d752b555b1c131265b177b', 'post_sha256': 'ee07843323e971ae7039501771be78a0d484f0870c8d60885cb144d157d326fe'}, 'ci/fakewire/kimi_semantic_guard_host_test.go.txt': {'pre_blob': '5a3c1b18618e4d9ad091c96e89c7b5245b3bd3a8', 'post_blob': 'c96e550dae8dd6ee5c7586c354103900e1c50039', 'post_sha256': 'e6e048c37f190a26c2343d7c96e9116cdb6c7658e604e5957f7f673912878ed5'}, 'ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt': {'pre_blob': 'cb0da204db695f22069557762dda13eae9d5f9f9', 'post_blob': 'd4e69fbc46f10b533f065790136c010ef2fdc74e', 'post_sha256': 'c8e5a14b137338a7c14263efa7ce8baea01b99865fe6bb7a0645058f0863dc34'}, 'kimi400_test.go': {'pre_blob': 'a811d4994adb88ff32b4de6d56ef9549a712156d', 'post_blob': '57363c6e7d2485bfe67f370824df32d48f7cc640', 'post_sha256': '1fbcfcc6b5269e4bb10668b8410833a62db46f2ad08701577f3099e91683d406'}, 'main.go': {'pre_blob': '53844cfc957b161792f5d1fbfe856c6178a15b9b', 'post_blob': '7bc6abb24bc44784ed6b5af9839b94875c88d770', 'post_sha256': '3c5cbb159917a1370af8aa4bc2c5c9d5b20fd2f4179ff17368792f8a5157e3fb'}, 'orphan_output_test.go': {'pre_blob': 'cf1b2d39a52be82801ddc8982ab4543159cb106d', 'post_blob': 'e0c322324ed14b8ea63068e6989802cf3213306d', 'post_sha256': '1ef9cccb1bc525e52f4c522d65b54385fd63651e9df41d943c2ea5818d9d2b71'}, 'registry.json': {'pre_blob': '68aa49eb6edaa437bb41699cfb541a57aedfe2cf', 'post_blob': 'acb332c9b95fef56a9d75165445e3b243adfe75a', 'post_sha256': '47c080a65d5034b763a4979db4d378bf3b04ccaf8edda35d55044f2930af83b5'}}
+          def git(*args):
+              return subprocess.check_output(['git', '-C', 'src', *args])
+          changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
+          assert sorted(changed) == sorted(expected), changed
+          for rel, pins in expected.items():
+              assert git('rev-parse', 'HEAD^:' + rel).decode().strip() == pins['pre_blob'], rel
+              assert git('rev-parse', 'HEAD:' + rel).decode().strip() == pins['post_blob'], rel
+              assert hashlib.sha256(open('src/' + rel, 'rb').read()).hexdigest() == pins['post_sha256'], rel
+          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'eight_blob_delta_verified': True}
+          open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-source-admission.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
+          print(json.dumps(receipt, sort_keys=True))
+          PY
+          test "$(git -C src rev-parse 'HEAD^')" = "$BASE_PARENT_COMMIT"
+          test "$(git -C src rev-parse 'HEAD^^{tree}')" = "$BASE_PARENT_TREE"
+          test "$(git -C src rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')" = "2"
+          test -z "$(git -C src status --porcelain)"
+          test -z "$(git -C src ls-files --others)"
+          test -z "$(git -C src ls-files --others --ignored --exclude-standard)"
+          python3 - <<'PY'
+          import json, os
+          ev = os.environ['EVIDENCE_DIR']
+          out = {
+              'clean_checkout_verified': True,
+              'candidate_head': os.environ['EXPECTED_HEAD'],
+              'candidate_tree': os.environ['EXPECTED_TREE'],
+              'parent_commit': os.environ.get('BASE_PARENT_COMMIT', '1dd3cf399db0dbc0351fbc5b64effef26b544f65'),
+              'admission_contract': 'final_version_child_1dd3cf39_exact_tree',
+              'direct_base_only': True,
+              'requires_exact_child_of_preserved_diagnostic': True,
+              'frozen_v2_commit_preserved': 'd86597d8747c2e16c1316480f87b5a3604fdbc5c',
+              'construction_grant_separate': True,
+              'untracked_files_including_ignored_before_outputs': [],
+          }
+          open(os.path.join(ev, 'admission.json'), 'w', encoding='utf-8').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          PY
+          printf 'admission_clean=true\n' >> "$EVIDENCE_DIR/host-stage-assertions.log"
+
+      - name: Setup pinned Go toolchain
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.26.10'
+          cache: false
+          cache-dependency-path: src/go.sum
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.unit-build.outputs.payload_artifact_id }}
+          merge-multiple: true
+          path: candidate
+
+      - name: Verify downloaded candidate .so digest, ABI ledger, and manifest source hashes against src
+        id: verify_candidate
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: |
+          set -euo pipefail
+          test -z "$(git -C src status --porcelain)"
+          (cd candidate && sha256sum -c cpa-apply-patch-v0.4.4-kimi.10.so.sha256)
+          python3 - <<'PY'
+          import hashlib, json, os
+          ev = os.environ['EVIDENCE_DIR']
+          so = 'candidate/cpa-apply-patch-v0.4.4-kimi.10.so'
+          data = open(so, 'rb').read()
+          sha = hashlib.sha256(data).hexdigest()
+          m = json.load(open('candidate/evidence-manifest.json', encoding='utf-8'))
+          assert m['so_sha256'] == sha, (m.get('so_sha256'), sha)
+          assert m['so_size_bytes'] == len(data)
+          assert m['candidate_head'] == os.environ['EXPECTED_HEAD']
+          assert m['candidate_tree'] == os.environ['EXPECTED_TREE']
+          wf_sha = hashlib.sha256(open('control/.github/workflows/qualify-item223-final.yml', 'rb').read()).hexdigest()
+          assert m['workflow_sha256'] == wf_sha
+          assert m['control_commit'] == os.environ['CONTROL_COMMIT']
+          assert m['run_id'] == os.environ['GITHUB_RUN_ID']
+          assert m['run_attempt'] == os.environ['GITHUB_RUN_ATTEMPT'] == '1'
+          assert m['final_fixture_sha256'] == hashlib.sha256(open('control/ci/item223-final-version_test.go.txt', 'rb').read()).hexdigest()
+          abi = m.get('abi_exports') or {}
+          for sym in ['cliproxy_plugin_init', 'cliproxyPluginCall', 'cliproxyPluginFree', 'cliproxyPluginShutdown']:
+              assert abi.get(sym) is True, 'candidate manifest ABI export not verified: ' + sym
+          for fn, exp_sha in m['source_file_sha256'].items():
+              got_sha = hashlib.sha256(open(os.path.join('src', fn), 'rb').read()).hexdigest()
+              assert got_sha == exp_sha, 'source hash mismatch vs unit-build manifest: ' + fn
+          out = {
+              'so_sha256': sha,
+              'so_size_bytes': len(data),
+              'candidate_head': os.environ['EXPECTED_HEAD'],
+              'candidate_tree': os.environ['EXPECTED_TREE'],
+              'workflow_sha256': wf_sha,
+              'source_hashes_cross_checked_count': len(m['source_file_sha256']),
+              'abi_exports_all_four_verified': True,
+          }
+          open(os.path.join(ev, 'host-binding.json'), 'w').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          PY
+
+      - name: Checkout exact host CPA commit 451fa226
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: karlorz/CLIProxyAPI
+          ref: 451fa226b3e6b1e7eb3def52e75604b898d5d44a
+          path: cpa-host
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify host commit/tree/clean state, stage distinct tests, record pinned staging baseline, verify ledger-fixture agreement
+        id: host_stage
+        run: |
+          set -euo pipefail
+          export GIT_OPTIONAL_LOCKS=0
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, sys
+
+          ev = os.environ['EVIDENCE_DIR']
+          env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
+          HOST_COMMIT = os.environ['HOST_COMMIT']
+          HOST_TREE = os.environ['HOST_TREE']
+          native_rel = 'internal/pluginhost/zz_kimi_semantic_guard_host_test.go'
+          pairs = [
+              ('src/ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt', 'cpa-host/internal/pluginhost/zz_kap_ktd_schema_probe_test.go'),
+              ('src/ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt', 'cpa-host/internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go'),
+          ]
+
+          def git(args, repo='cpa-host'):
+              p = subprocess.run(['git', '-C', repo] + args, env=env, capture_output=True)
+              if p.returncode != 0:
+                  raise RuntimeError('git rc nonzero for args ' + repr(args[:2]))
+              return p.stdout.decode('utf-8', errors='replace')
+
+          def sha_file(path):
+              with open(path, 'rb') as f:
+                  return hashlib.sha256(f.read()).hexdigest()
+
+          def untracked_sets(repo):
+              non_ign = set(x for x in git(['ls-files', '--others', '--exclude-standard'], repo).splitlines() if x)
+              ign = set(x for x in git(['ls-files', '--others', '--ignored', '--exclude-standard'], repo).splitlines() if x)
+              return sorted(non_ign), sorted(ign), sorted(non_ign | ign)
+
+          def tracked_deltas(repo):
+              d_head = sorted(x for x in git(['diff', '--name-only', 'HEAD', '--'], repo).splitlines() if x)
+              d_unst = sorted(x for x in git(['diff', '--name-only', '--'], repo).splitlines() if x)
+              d_stg = sorted(x for x in git(['diff', '--cached', '--name-only', '--'], repo).splitlines() if x)
+              return d_head, d_unst, d_stg
+
+          assert git(['rev-parse', 'HEAD']).strip() == HOST_COMMIT, 'host HEAD mismatch before staging'
+          assert git(['rev-parse', 'HEAD^{tree}']).strip() == HOST_TREE, 'host tree mismatch before staging'
+          d_head, d_unst, d_stg = tracked_deltas('cpa-host')
+          assert not d_head and not d_unst and not d_stg, 'host tracked/staged deltas nonempty before staging'
+          non_ign0, ign0, all_unt0 = untracked_sets('cpa-host')
+          assert not all_unt0, 'host untracked (including ignored) nonempty before staging: ' + repr(all_unt0)
+
+          guard_test = 'cpa-host/' + native_rel
+          assert os.path.isfile(guard_test)
+          before_sha = sha_file(guard_test)
+          # Compute HEAD blob sha256 from raw bytes.
+          raw_blob = subprocess.run(['git', '-C', 'cpa-host', 'show', 'HEAD:' + native_rel], env=env, capture_output=True)
+          assert raw_blob.returncode == 0
+          native_blob_sha = hashlib.sha256(raw_blob.stdout).hexdigest()
+          assert before_sha == native_blob_sha, 'native guard test worktree hash differs from HEAD blob hash'
+          with open(os.path.join(ev, 'guard-test-before.sha'), 'w', encoding='utf-8') as f:
+              f.write(before_sha)
+          with open(os.path.join(ev, 'host-stage-assertions.log'), 'a', encoding='utf-8') as f:
+              f.write('existing_guard_test_sha256_before=' + before_sha + '\n')
+
+          manifest = json.load(open('candidate/evidence-manifest.json', encoding='utf-8'))
+          source_hashes_expected = manifest['source_file_sha256']
+          expected_two_dst = sorted(dst for _, dst in pairs)
+          expected_two_dst_rel = sorted(os.path.relpath(dst, 'cpa-host') for dst in expected_two_dst)
+
+          source_fixture_sha = {}
+          staged_fixture_sha = {}
+          for src_f, dst_f in pairs:
+              assert os.path.isfile(src_f)
+              assert not os.path.exists(dst_f), 'fixture destination already exists: ' + dst_f
+              s_sha = sha_file(src_f)
+              src_rel_key = src_f[len('src/'):]
+              assert source_hashes_expected.get(src_rel_key) == s_sha, 'source fixture sha differs from unit-build manifest: ' + src_f
+              data = open(src_f, 'rb').read()
+              with open(dst_f, 'wb') as wf:
+                  wf.write(data)
+              os.chmod(dst_f, 0o644)
+              d_sha = sha_file(dst_f)
+              assert d_sha == s_sha
+              source_fixture_sha[dst_f] = s_sha
+              staged_fixture_sha[os.path.relpath(dst_f, 'cpa-host')] = d_sha
+
+          after_sha = sha_file(guard_test)
+          assert before_sha == after_sha, 'native guard test changed during staging'
+          with open(os.path.join(ev, 'host-stage-assertions.log'), 'a', encoding='utf-8') as f:
+              f.write('existing_guard_test_sha256_after=' + after_sha + '\n')
+              for _, dst_f in pairs:
+                  f.write(staged_fixture_sha[os.path.relpath(dst_f, 'cpa-host')] + '  ' + dst_f + '\n')
+          gv = subprocess.run(['go', 'version'], capture_output=True, text=True)
+          assert gv.returncode == 0
+          with open(os.path.join(ev, 'host-stage-assertions.log'), 'a', encoding='utf-8') as f:
+              f.write(gv.stdout)
+
+          non_ign1, ign1, all_unt1 = untracked_sets('cpa-host')
+          assert all_unt1 == expected_two_dst_rel, 'post-stage untracked set differs from exact two fixture paths: ' + repr(all_unt1)
+          d_head1, d_unst1, d_stg1 = tracked_deltas('cpa-host')
+          assert not d_head1 and not d_unst1 and not d_stg1, 'host tracked/index deltas appeared during staging'
+          assert git(['rev-parse', 'HEAD']).strip() == HOST_COMMIT and git(['rev-parse', 'HEAD^{tree}']).strip() == HOST_TREE
+
+          baseline = {
+              'ok': True,
+              'host_head': HOST_COMMIT,
+              'host_tree': HOST_TREE,
+              'host_guard_path': native_rel,
+              'host_guard_sha256_before': before_sha,
+              'host_guard_sha256_after_stage': after_sha,
+              'host_native_blob_sha256': native_blob_sha,
+              'allowed_staged_fixture_paths': expected_two_dst_rel,
+              'staged_fixture_sha256': staged_fixture_sha,
+              'source_fixture_sha256': source_fixture_sha,
+              'host_untracked_nonignored_before_staging': non_ign0,
+              'host_ignored_untracked_before_staging': ign0,
+              'host_untracked_before_staging': all_unt0,
+              'host_untracked_nonignored_after_staging': non_ign1,
+              'host_ignored_untracked_after_staging': ign1,
+              'host_untracked_after_staging': all_unt1,
+              'host_tracked_diff_vs_head_after_stage': d_head1,
+              'host_staged_index_diff_after_stage': d_stg1,
+              'git_optional_locks_disabled': True,
+          }
+          with open(os.path.join(ev, 'staging-baseline.json'), 'w', encoding='utf-8') as f:
+              f.write(json.dumps(baseline, indent=2, sort_keys=True) + '\n')
+          PY
+          python3 - <<'PY'
+          import json, os
+          led = json.load(open('candidate/required-fakewire-ledger.json', encoding='utf-8'))
+          assert led['source_fixture_ledger_static_agreement'] is True
+          assert len(led['exact_leaf_paths']) == 19, len(led['exact_leaf_paths'])
+          assert len(led['parent_top_paths']) == 3
+          assert len(led['native_top_paths']) == 2
+          assert led['expected_conflict_marker_count'] == 10
+          fw_src = open('src/ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt', encoding='utf-8').read()
+          for p in led['exact_leaf_paths'] + led['parent_top_paths']:
+              for seg in p.split('/'):
+                  if seg.startswith('Test'):
+                      assert ('func ' + seg + '(t *testing.T)') in fw_src or seg in (
+                          'TestKimiSemanticGuardActualHost', 'TestRequestInterceptorTerminationStopsChain'
+                      ), 'top test missing: ' + seg
+                  else:
+                      assert ('"' + seg + '"') in fw_src, 'subtest literal missing from source: ' + seg
+          open(os.path.join(os.environ['EVIDENCE_DIR'], 'ledger-fixture-agreement.json'), 'w').write(json.dumps({'ok': True, 'checked_terminal_paths': len(led['exact_leaf_paths'])}, indent=2, sort_keys=True) + '\n')
+          PY
+
+      - name: Run staged dedup fakewire + native strict-guard + real conductor RequestTerminatedError harness (-json PASS ledger)
+        id: fakewire_step
+        run: |
+          set -euo pipefail
+          export CGO_ENABLED=1
+          export CPA_KTD_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/cpa-apply-patch-v0.4.4-kimi.10.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$CPA_KTD_CANDIDATE_SO"
+          export CPA_KIMI_SEMANTIC_GUARD_ARTIFACT="$CPA_KTD_CANDIDATE_SO"
+          cd cpa-host
+          set +e
+          go test -tags cpa_fakewire_harness -count=1 -json -timeout 8m -run '^Test(KAPKTD(ToolDedupEquivalentFinalWire|ToolDedupStreamFinalWireAndRestore|ToolDedupConflictZeroUpstreamAndNoRetry|ToolDedupStrictUnsafePrecedence)|KimiSemanticGuardActualHost|RequestInterceptorTerminationStopsChain)$' ./internal/pluginhost/ > "$EVIDENCE_DIR/fakewire-host451.jsonl" 2>&1
+          go_rc=$?
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          GO_RC="$go_rc" python3 - <<'PY'
+          import json, os, sys
+          ev = os.environ['EVIDENCE_DIR']
+          led = json.load(open('candidate/required-fakewire-ledger.json', encoding='utf-8'))
+          go_rc = int(os.environ['GO_RC'])
+          results = {}
+          pkg_pass = 0
+          pkg_fail = 0
+          non_json_lines = 0
+          out_parts = []
+          with open(os.path.join(ev, 'fakewire-host451.jsonl'), encoding='utf-8', errors='replace') as f:
+              for line in f:
+                  line_s = line.strip()
+                  if not line_s:
+                      continue
+                  try:
+                      obj = json.loads(line_s)
+                  except Exception:
+                      non_json_lines += 1
+                      continue
+                  if not isinstance(obj, dict) or 'Action' not in obj:
+                      non_json_lines += 1
+                      continue
+                  act = obj.get('Action')
+                  tname = obj.get('Test')
+                  if isinstance(tname, str) and tname:
+                      rec = results.setdefault(tname, {'pass': 0, 'fail': 0, 'skip': 0})
+                      if act in rec:
+                          rec[act] += 1
+                  else:
+                      if act == 'pass':
+                          pkg_pass += 1
+                      elif act == 'fail':
+                          pkg_fail += 1
+                  if isinstance(obj.get('Output'), str):
+                      out_parts.append(obj['Output'])
+          all_output = ''.join(out_parts)
+          del out_parts
+
+          exact_leaf = led['exact_leaf_paths']
+          parent_top = led['parent_top_paths']
+          native_top = led['native_top_paths']
+          all_required = exact_leaf + parent_top + native_top
+
+          per_path = {}
+          missing = []
+          failed_or_skipped = []
+          for p in all_required:
+              r = results.get(p, {'pass': 0, 'fail': 0, 'skip': 0})
+              desc_fail = 0
+              desc_skip = 0
+              for tp, tr in results.items():
+                  if tp.startswith(p + '/'):
+                      desc_fail += tr['fail']
+                      desc_skip += tr['skip']
+              good = r['pass'] == 1 and r['fail'] == 0 and r['skip'] == 0 and desc_fail == 0 and desc_skip == 0
+              if r['pass'] == 0 and r['fail'] == 0 and r['skip'] == 0:
+                  status = 'missing'
+              elif r['skip'] > 0 or desc_skip > 0:
+                  status = 'skipped'
+              elif r['fail'] > 0 or desc_fail > 0:
+                  status = 'failed'
+              elif r['pass'] != 1:
+                  status = 'duplicate_or_missing_pass'
+              else:
+                  status = 'pass'
+              per_path[p] = {
+                  'status': status,
+                  'pass_events': r['pass'],
+                  'fail_events': r['fail'],
+                  'skip_events': r['skip'],
+                  'descendant_fail_events': desc_fail,
+                  'descendant_skip_events': desc_skip,
+                  'required_kind': ('exact_leaf' if p in exact_leaf else ('parent_top' if p in parent_top else 'native_top')),
+                  'ok': good,
+              }
+              if status == 'missing':
+                  missing.append(p)
+              if not good:
+                  failed_or_skipped.append(p)
+
+          marker = led['expected_zero_upstream_marker']
+          marker_count = all_output.count(marker)
+          version_present = ('version=0.4.4-kimi.10') in all_output
+          ok = (
+              go_rc == 0
+              and pkg_pass >= 1
+              and pkg_fail == 0
+              and not missing
+              and not failed_or_skipped
+              and all(x['fail'] == 0 and x['skip'] == 0 for x in results.values())
+              and marker_count == led['expected_conflict_marker_count']
+              and version_present
+          )
+          ledger_out = {
+              'ok': ok,
+              'go_exit_code': go_rc,
+              'exact_leaf_path_count': len(exact_leaf),
+              'all_required_path_count': len(all_required),
+              'per_path': per_path,
+              'missing_paths': missing,
+              'failed_or_skipped_paths': failed_or_skipped,
+              'package_pass_events': pkg_pass,
+              'package_fail_events': pkg_fail,
+              'non_json_line_count': non_json_lines,
+              'zero_upstream_marker_count': marker_count,
+              'zero_upstream_marker_expected': led['expected_conflict_marker_count'],
+              'version_marker_present': version_present,
+          }
+          open(os.path.join(ev, 'fakewire-pass-ledger.json'), 'w', encoding='utf-8').write(json.dumps(ledger_out, indent=2, sort_keys=True) + '\n')
+          print(json.dumps({
+              'fakewire_ledger_ok': ok,
+              'go_exit_code': go_rc,
+              'missing_count': len(missing),
+              'bad_count': len(failed_or_skipped),
+              'marker_count': marker_count,
+          }))
+          if not ok:
+              sys.exit(1)
+          PY
+
+      - name: Post-test complete source and host checkout integrity guard (always, both checkouts collected even on failure)
+        id: final_integrity
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, sys
+
+          ev = os.environ['EVIDENCE_DIR']
+          env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
+          expected_head = os.environ['EXPECTED_HEAD']
+          expected_tree = os.environ['EXPECTED_TREE']
+          host_commit_pin = os.environ['HOST_COMMIT']
+          host_tree_pin = os.environ['HOST_TREE']
+          native_rel = 'internal/pluginhost/zz_kimi_semantic_guard_host_test.go'
+          fixture_map = [
+              ('ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt', 'internal/pluginhost/zz_kap_ktd_schema_probe_test.go'),
+              ('ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt', 'internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go'),
+          ]
+          expected_two_rel = sorted(h for _, h in fixture_map)
+
+          src_errors = []
+          host_errors = []
+          cross_errors = []
+          git_rc = {'src': {}, 'host': {}}
+
+          def safe(errors_list, label, fn, default=None):
+              try:
+                  return fn()
+              except Exception as e:
+                  errors_list.append(label + ':' + type(e).__name__)
+                  return default
+
+          def run_git_rc(which, repo, args):
+              key = ' '.join(args[:2]) + '#' + str(len(git_rc[which]))
+              try:
+                  p = subprocess.run(['git', '-C', repo] + args, env=env, capture_output=True)
+                  git_rc[which][key] = p.returncode
+                  return p.returncode, p.stdout
+              except Exception:
+                  git_rc[which][key] = -1
+                  raise
+
+          def git_text(which, repo, args):
+              rc, out = run_git_rc(which, repo, args)
+              if rc != 0:
+                  raise RuntimeError('git rc ' + str(rc) + ' for ' + ' '.join(args[:2]))
+              return out.decode('utf-8', errors='replace')
+
+          def sha_file(path):
+              with open(path, 'rb') as f:
+                  return hashlib.sha256(f.read()).hexdigest()
+
+          def untracked_sets(which, repo):
+              non_ign = set(x for x in git_text(which, repo, ['ls-files', '--others', '--exclude-standard']).splitlines() if x)
+              ign = set(x for x in git_text(which, repo, ['ls-files', '--others', '--ignored', '--exclude-standard']).splitlines() if x)
+              return sorted(non_ign), sorted(ign), sorted(non_ign | ign)
+
+          def tracked_deltas(which, repo):
+              d_head = sorted(x for x in git_text(which, repo, ['diff', '--name-only', 'HEAD', '--']).splitlines() if x)
+              d_unst = sorted(x for x in git_text(which, repo, ['diff', '--name-only', '--']).splitlines() if x)
+              d_stg = sorted(x for x in git_text(which, repo, ['diff', '--cached', '--name-only', '--']).splitlines() if x)
+              return d_head, d_unst, d_stg
+
+          # Collect src and host evidence independently; failure in one never skips the other.
+          src_dir_present = os.path.isdir('src')
+          src_git_present = os.path.isdir(os.path.join('src', '.git')) or os.path.isfile(os.path.join('src', '.git'))
+          src_head_obs = safe(src_errors, 'src.head', lambda: git_text('src', 'src', ['rev-parse', 'HEAD']).strip(), '')
+          src_tree_obs = safe(src_errors, 'src.tree', lambda: git_text('src', 'src', ['rev-parse', 'HEAD^{tree}']).strip(), '')
+          src_deltas = safe(src_errors, 'src.tracked_diffs', lambda: tracked_deltas('src', 'src'), None)
+          src_unt = safe(src_errors, 'src.untracked', lambda: untracked_sets('src', 'src'), None)
+
+          host_dir_present = os.path.isdir('cpa-host')
+          host_head_obs = safe(host_errors, 'host.head', lambda: git_text('host', 'cpa-host', ['rev-parse', 'HEAD']).strip(), '')
+          host_tree_obs = safe(host_errors, 'host.tree', lambda: git_text('host', 'cpa-host', ['rev-parse', 'HEAD^{tree}']).strip(), '')
+          host_deltas = safe(host_errors, 'host.tracked_diffs', lambda: tracked_deltas('host', 'cpa-host'), None)
+          host_unt = safe(host_errors, 'host.untracked', lambda: untracked_sets('host', 'cpa-host'), None)
+
+          def host_native_blob():
+              rc, out = run_git_rc('host', 'cpa-host', ['show', 'HEAD:' + native_rel])
+              if rc != 0:
+                  raise RuntimeError('git show native blob failed')
+              return hashlib.sha256(out).hexdigest()
+          native_blob_sha = safe(host_errors, 'host.native_blob', host_native_blob, '')
+          host_guard_now = safe(host_errors, 'host.native_file_sha', lambda: sha_file(os.path.join('cpa-host', native_rel)), '')
+
+          def load_manifest():
+              return json.load(open(os.path.join('candidate', 'evidence-manifest.json'), encoding='utf-8'))
+          manifest = safe(cross_errors, 'evidence_manifest.read', load_manifest, None)
+          source_hashes_expected = {}
+          if isinstance(manifest, dict) and isinstance(manifest.get('source_file_sha256'), dict):
+              source_hashes_expected = manifest['source_file_sha256']
+          else:
+              cross_errors.append('evidence_manifest.missing_source_file_sha256')
+
+          baseline = safe(cross_errors, 'staging_baseline.read', lambda: json.load(open(os.path.join(ev, 'staging-baseline.json'), encoding='utf-8')), None)
+          if not isinstance(baseline, dict):
+              cross_errors.append('staging_baseline.missing')
+              baseline = {}
+          sha_before_sidecar = safe(host_errors, 'guard_test_before_sha.read', lambda: open(os.path.join(ev, 'guard-test-before.sha'), encoding='utf-8').read().strip(), '')
+
+          source_hashes_observed = {}
+          source_hash_mismatches = []
+          def check_source_hashes():
+              for fn, exp_sha in sorted(source_hashes_expected.items()):
+                  p = os.path.join('src', fn)
+                  obs = sha_file(p) if os.path.isfile(p) else None
+                  source_hashes_observed[fn] = obs
+                  if obs != exp_sha:
+                      source_hash_mismatches.append({'path': fn, 'expected': exp_sha, 'observed': obs})
+          safe(src_errors, 'src.file_hashes', check_source_hashes)
+          source_hashes_checked_count = len(source_hashes_observed)
+          src_hashes_ok = source_hashes_checked_count > 0 and source_hashes_checked_count == len(source_hashes_expected) and not source_hash_mismatches
+
+          src_tracked_vs_head = src_deltas[0] if src_deltas is not None else ['<unavailable>']
+          src_tracked_unstaged = src_deltas[1] if src_deltas is not None else ['<unavailable>']
+          src_staged_diff = src_deltas[2] if src_deltas is not None else ['<unavailable>']
+          src_untracked_all = src_unt[2] if src_unt is not None else ['<unavailable>']
+          src_git_rc_ok = len(git_rc['src']) > 0 and all(rc == 0 for rc in git_rc['src'].values())
+          src_head_ok = src_head_obs == expected_head
+          src_tree_ok = src_tree_obs == expected_tree
+          src_tracked_clean = src_deltas is not None and not src_tracked_vs_head and not src_tracked_unstaged and not src_staged_diff
+          src_untracked_ok = src_unt is not None and src_untracked_all == []
+          src_ok = (src_dir_present and src_git_present and src_head_ok and src_tree_ok and src_tracked_clean and src_untracked_ok and src_hashes_ok and src_git_rc_ok and len(src_errors) == 0)
+
+          base_guard_before = baseline.get('host_guard_sha256_before', '')
+          host_native_guard_ok = bool(host_guard_now) and bool(base_guard_before) and host_guard_now == base_guard_before == native_blob_sha and sha_before_sidecar == base_guard_before
+          host_tracked_vs_head = host_deltas[0] if host_deltas is not None else ['<unavailable>']
+          host_tracked_unstaged = host_deltas[1] if host_deltas is not None else ['<unavailable>']
+          host_staged_diff = host_deltas[2] if host_deltas is not None else ['<unavailable>']
+          host_untracked_all = host_unt[2] if host_unt is not None else ['<unavailable>']
+          host_git_rc_ok = len(git_rc['host']) > 0 and all(rc == 0 for rc in git_rc['host'].values())
+          host_head_ok = host_head_obs == host_commit_pin
+          host_tree_ok = host_tree_obs == host_tree_pin
+          host_tracked_clean = host_deltas is not None and not host_tracked_vs_head and not host_tracked_unstaged and not host_staged_diff
+
+          host_unexpected_untracked = sorted(set(host_untracked_all) - set(expected_two_rel)) if host_unt is not None else ['<unavailable>']
+          host_missing_expected_fixtures = sorted(set(expected_two_rel) - set(host_untracked_all)) if host_unt is not None else ['<unavailable>']
+          host_untracked_ok = host_unt is not None and host_untracked_all == expected_two_rel and not host_unexpected_untracked and not host_missing_expected_fixtures
+
+          baseline_allowed = baseline.get('allowed_staged_fixture_paths') or []
+          baseline_pins = baseline.get('staged_fixture_sha256') or {}
+          baseline_untracked_after = baseline.get('host_untracked_after_staging') or []
+          baseline_final_allowed_agree = (
+              isinstance(baseline_allowed, list) and sorted(baseline_allowed) == expected_two_rel
+              and isinstance(baseline_pins, dict) and sorted(baseline_pins.keys()) == expected_two_rel
+              and isinstance(baseline_untracked_after, list) and sorted(baseline_untracked_after) == expected_two_rel
+              and len(expected_two_rel) == 2
+              and baseline.get('host_head') == host_commit_pin
+              and baseline.get('host_tree') == host_tree_pin
+          )
+
+          staged_fixture_pins = {}
+          def check_staged_pins():
+              for src_rel, host_rel in fixture_map:
+                  dst_path = os.path.join('cpa-host', host_rel)
+                  obs_sha = sha_file(dst_path) if os.path.isfile(dst_path) else None
+                  base_pin = baseline_pins.get(host_rel)
+                  exp_manifest_sha = source_hashes_expected.get(src_rel)
+                  src_now_path = os.path.join('src', src_rel)
+                  src_now_sha = sha_file(src_now_path) if os.path.isfile(src_now_path) else None
+                  pin_ok = obs_sha is not None and obs_sha == base_pin == exp_manifest_sha == src_now_sha
+                  staged_fixture_pins[host_rel] = {
+                      'observed_host_sha256': obs_sha,
+                      'baseline_pinned_sha256': base_pin,
+                      'expected_manifest_source_sha256': exp_manifest_sha,
+                      'src_source_sha256_now': src_now_sha,
+                      'ok': pin_ok,
+                  }
+          safe(host_errors, 'host.staged_fixture_pins', check_staged_pins)
+          staged_pins_all_ok = len(staged_fixture_pins) == 2 and all(v['ok'] for v in staged_fixture_pins.values())
+
+          host_ok = (host_dir_present and host_head_ok and host_tree_ok and host_tracked_clean and host_native_guard_ok and host_untracked_ok and staged_pins_all_ok and host_git_rc_ok and len(host_errors) == 0)
+          overall_ok = src_ok and host_ok and baseline_final_allowed_agree and len(cross_errors) == 0
+
+          out = {
+              'ok': overall_ok,
+              'git_optional_locks_disabled': True,
+              'src_dir_present': src_dir_present,
+              'src_head_observed': src_head_obs,
+              'src_head_expected': expected_head,
+              'src_head_ok': src_head_ok,
+              'src_tree_observed': src_tree_obs,
+              'src_tree_expected': expected_tree,
+              'src_tree_ok': src_tree_ok,
+              'src_tracked_diff_vs_head': src_tracked_vs_head,
+              'src_tracked_unstaged_diff': src_tracked_unstaged,
+              'src_staged_index_diff': src_staged_diff,
+              'src_tracked_clean': src_tracked_clean,
+              'src_untracked_nonignored': src_unt[0] if src_unt is not None else None,
+              'src_ignored_untracked': src_unt[1] if src_unt is not None else None,
+              'src_untracked_including_ignored': src_untracked_all,
+              'src_unexpected_untracked': src_untracked_all,
+              'src_untracked_ok': src_untracked_ok,
+              'source_hashes_expected_count': len(source_hashes_expected),
+              'source_hashes_checked_count': source_hashes_checked_count,
+              'source_hashes_observed': source_hashes_observed,
+              'source_hash_mismatches': source_hash_mismatches,
+              'src_hashes_ok': src_hashes_ok,
+              'src_git_rc': git_rc['src'],
+              'src_git_rc_ok': src_git_rc_ok,
+              'src_errors': src_errors,
+              'src_ok': src_ok,
+              'host_dir_present': host_dir_present,
+              'host_head_observed': host_head_obs,
+              'host_head_expected': host_commit_pin,
+              'host_head_ok': host_head_ok,
+              'host_tree_observed': host_tree_obs,
+              'host_tree_expected': host_tree_pin,
+              'host_tree_ok': host_tree_ok,
+              'host_tracked_diff_vs_head': host_tracked_vs_head,
+              'host_tracked_unstaged_diff': host_tracked_unstaged,
+              'host_staged_index_diff': host_staged_diff,
+              'host_tracked_clean': host_tracked_clean,
+              'host_untracked_nonignored': host_unt[0] if host_unt is not None else None,
+              'host_ignored_untracked': host_unt[1] if host_unt is not None else None,
+              'host_untracked_including_ignored': host_untracked_all,
+              'host_allowed_staged_fixture_paths': expected_two_rel,
+              'host_unexpected_untracked': host_unexpected_untracked,
+              'host_missing_allowed_untracked': host_missing_expected_fixtures,
+              'host_untracked_ok': host_untracked_ok,
+              'host_native_guard_path': native_rel,
+              'host_native_guard_sha256_observed': host_guard_now,
+              'host_native_guard_sha256_baseline': base_guard_before,
+              'host_native_guard_blob_sha256_head': native_blob_sha,
+              'host_guard_sidecar_sha256': sha_before_sidecar,
+              'host_native_guard_ok': host_native_guard_ok,
+              'baseline_final_allowed_agree': baseline_final_allowed_agree,
+              'staged_fixture_pins': staged_fixture_pins,
+              'staged_pins_all_ok': staged_pins_all_ok,
+              'host_git_rc': git_rc['host'],
+              'host_git_rc_ok': host_git_rc_ok,
+              'host_errors': host_errors,
+              'host_ok': host_ok,
+              'cross_errors': cross_errors,
+          }
+          os.makedirs(ev, exist_ok=True)
+          with open(os.path.join(ev, 'post-test-integrity.json'), 'w', encoding='utf-8') as f:
+              f.write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          print(json.dumps({'ok': overall_ok, 'src_ok': src_ok, 'host_ok': host_ok, 'baseline_final_allowed_agree': baseline_final_allowed_agree}))
+          if not overall_ok:
+              sys.exit(1)
+          PY
+
+      - name: Verify immutable production baseline and stage final-version fixture
+        id: final_stage
+        run: |
+          set -euo pipefail
+          mkdir -p baseline
+          curl --fail --location --silent --show-error --max-time 90 --max-filesize 7000000 'https://github.com/karlorz/cpa-apply-patch/releases/download/v0.4.4-kimi.9/cpa-apply-patch-v0.4.4-kimi.9.so' -o baseline/cpa-apply-patch-v0.4.4-kimi.9.so
+          printf '%s  %s\n' 'a6bd30895b2e1ceab353ed780fb24c3a8e3c9ad94cddfbb1bd27c6dcaeefa8f5' 'baseline/cpa-apply-patch-v0.4.4-kimi.9.so' | sha256sum -c -
+          test "$(wc -c < baseline/cpa-apply-patch-v0.4.4-kimi.9.so | tr -d ' ')" = '6852072'
+          test ! -e cpa-host/internal/pluginhost/zz_kap_ktd_final_version_test.go
+          cp control/ci/item223-final-version_test.go.txt cpa-host/internal/pluginhost/zz_kap_ktd_final_version_test.go
+          cmp control/ci/item223-final-version_test.go.txt cpa-host/internal/pluginhost/zz_kap_ktd_final_version_test.go
+
+      - name: Final-version filename registration swap and rollback on fake host
+        id: final_swap
+        run: |
+          set -euo pipefail
+          export CPA_KTD_BASELINE_SO="$GITHUB_WORKSPACE/baseline/cpa-apply-patch-v0.4.4-kimi.9.so"
+          export CPA_KTD_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/cpa-apply-patch-v0.4.4-kimi.10.so"
+          CPA_KTD_FINAL_SHA256="$(sha256sum "$CPA_KTD_CANDIDATE_SO" | cut -d ' ' -f 1)"
+          export CPA_KTD_FINAL_SHA256
+          cd cpa-host
+          set +e
+          CGO_ENABLED=1 go test -tags cpa_fakewire_harness -count=1 -json -timeout 3m -run '^TestKAPKTDImmutableFinalVersionSwapRollback$' ./internal/pluginhost/ > "$EVIDENCE_DIR/final-swap.jsonl" 2>&1
+          go_rc=$?
+          set -e
+          GO_RC="$go_rc" python3 - <<'PY'
+          import json, os
+          rows = [json.loads(x) for x in open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-swap.jsonl')) if x.strip()]
+          name = 'TestKAPKTDImmutableFinalVersionSwapRollback'
+          actions = [x.get('Action') for x in rows if x.get('Test') == name]
+          output = ''.join(x.get('Output', '') for x in rows)
+          assert int(os.environ['GO_RC']) == 0
+          assert actions.count('pass') == 1 and 'fail' not in actions and 'skip' not in actions
+          assert not any(x.get('Action') in ('fail', 'skip') for x in rows)
+          assert output.count('KAPKTD_FINAL_SWAP version=0.4.4-kimi.9 ') == 2
+          assert output.count('KAPKTD_FINAL_SWAP version=0.4.4-kimi.10 ') == 1
+          receipt = {'ok': True, 'test': name, 'baseline_final_baseline': True, 'exact_version_digest_filename': True, 'synthetic_upstream_calls': 1}
+          open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-swap-ledger.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
+          print(json.dumps(receipt, sort_keys=True))
+          PY
+
+      - name: Final source control host and artifact integrity after swap
+        id: swap_integrity
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          def git(repo, *args):
+              return subprocess.check_output(['git', '-C', repo, *args]).decode().strip()
+          def sha(path):
+              return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+          manifest = json.load(open('candidate/evidence-manifest.json'))
+          for repo, head in [('src', manifest['candidate_head']), ('control', os.environ['CONTROL_COMMIT']), ('cpa-host', os.environ['HOST_COMMIT'])]:
+              assert git(repo, 'rev-parse', 'HEAD') == head, repo
+              for args in [('diff', '--name-only', 'HEAD'), ('diff', '--name-only'), ('diff', '--cached', '--name-only')]:
+                  assert not git(repo, *args), repo
+          assert git('src', 'rev-parse', 'HEAD^{tree}') == manifest['candidate_tree'] == os.environ['FINAL_SOURCE_TREE']
+          assert git('cpa-host', 'rev-parse', 'HEAD^{tree}') == os.environ['HOST_TREE']
+          assert not git('src', 'ls-files', '--others')
+          assert not git('control', 'ls-files', '--others')
+          staged = sorted(git('cpa-host', 'ls-files', '--others').splitlines())
+          expected = sorted(['internal/pluginhost/zz_kap_ktd_schema_probe_test.go', 'internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go', 'internal/pluginhost/zz_kap_ktd_final_version_test.go'])
+          assert staged == expected, staged
+          pairs = [('src/ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt', 'internal/pluginhost/zz_kap_ktd_schema_probe_test.go'), ('src/ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt', 'internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go'), ('control/ci/item223-final-version_test.go.txt', 'internal/pluginhost/zz_kap_ktd_final_version_test.go')]
+          for source, target in pairs:
+              assert sha(source) == sha('cpa-host/' + target), target
+          for path, digest in manifest['source_file_sha256'].items():
+              assert sha('src/' + path) == digest, path
+          assert sha('control/.github/workflows/qualify-item223-final.yml') == manifest['workflow_sha256']
+          assert sha('control/ci/item223-final-version_test.go.txt') == manifest['final_fixture_sha256']
+          native = 'internal/pluginhost/zz_kimi_semantic_guard_host_test.go'
+          blob = subprocess.check_output(['git', '-C', 'cpa-host', 'show', 'HEAD:' + native])
+          assert sha('cpa-host/' + native) == hashlib.sha256(blob).hexdigest() == open(os.path.join(os.environ['EVIDENCE_DIR'], 'guard-test-before.sha')).read().strip()
+          assert sha('candidate/cpa-apply-patch-v0.4.4-kimi.10.so') == manifest['so_sha256']
+          assert sha('baseline/cpa-apply-patch-v0.4.4-kimi.9.so') == 'a6bd30895b2e1ceab353ed780fb24c3a8e3c9ad94cddfbb1bd27c6dcaeefa8f5'
+          receipt = {'ok': True, 'source_control_host_clean': True, 'three_staged_fixture_hashes_match': True, 'native_guard_preserved': True, 'artifacts_preserved': True}
+          open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-swap-integrity.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
+          print(json.dumps(receipt, sort_keys=True))
+          PY
+
+      - name: Write host outcome summary and failure note if failed
+        if: always()
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          O_GUARD: ${{ steps.attempt_guard.outcome }}
+          O_ADM: ${{ steps.admission.outcome }}
+          O_VERIFY: ${{ steps.verify_candidate.outcome }}
+          O_STAGE: ${{ steps.host_stage.outcome }}
+          O_WIRE: ${{ steps.fakewire_step.outcome }}
+          O_FINAL: ${{ steps.final_integrity.outcome }}
+          O_FSTAGE: ${{ steps.final_stage.outcome }}
+          O_SWAP: ${{ steps.final_swap.outcome }}
+          O_SINT: ${{ steps.swap_integrity.outcome }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          python3 - <<'PY'
+          import json, os
+          ev = os.environ['EVIDENCE_DIR']
+          keys = ['GUARD', 'ADM', 'VERIFY', 'STAGE', 'WIRE', 'FINAL', 'FSTAGE', 'SWAP', 'SINT']
+          out = {k: os.environ.get('O_' + k, 'unknown') for k in keys}
+          out['run_attempt'] = int(os.environ.get('RUN_ATTEMPT', '0'))
+          open(os.path.join(ev, 'outcome-summary.json'), 'w').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          if any(out[k] not in ('success',) for k in keys):
+              open(os.path.join(ev, 'failure-note.txt'), 'a').write('host451 job failed or incomplete; see outcome-summary.json and fakewire-pass-ledger.json\n')
+          PY
+
+      - name: Record final artifact and source digests
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"
+          sha256sum candidate/cpa-apply-patch-v0.4.4-kimi.10.so control/.github/workflows/qualify-item223-final.yml >> "$EVIDENCE_DIR/artifact-sha256.txt" || true
+
+      - name: Upload host451 receipts, PASS ledger, and logs (always)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cpa-apply-patch-kimi-dedup-host451-receipts-${{ inputs.expected_head }}
+          path: evidence
+          if-no-files-found: error
+          retention-days: 14
