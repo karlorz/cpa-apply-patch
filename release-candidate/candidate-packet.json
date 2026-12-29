@@ -1,0 +1,1985 @@
+{
+  "authorization": {
+    "advisor_contacted_by_prodops": false,
+    "advisor_v2_changes_requested_status_msg_id_context_only": "msg_28d9a189e0e7",
+    "advisor_v3_rereview_changes_requested_msg_id_context_only": "msg_5d4a9b886e60",
+    "advisor_v4_rereview_changes_requested_msg_id_context_only": "msg_6b59183122fe",
+    "advisor_v4_rereview_question_msg_id_context_only": "msg_c1aa94199cd4",
+    "advisor_v4_rereview_summary": "Advisor msg_6b59183122fe (answering Chief msg_c1aa94199cd4, resumed under owner e11677) returned CHANGES_REQUESTED for metadata/prose findings including stale counter-swap count and comment label; found no defect in reviewed v4 source fixes or nine new boundary fixtures; 56/56 custody checks reported by Chief as passed at 14:27:37Z and 14:31:35Z. Prodops never contacted Advisor.",
+    "allowed_edit_paths_9": [
+      ".github/workflows/qualify-tool-dedup.yml",
+      "SOURCE-PACKET.md",
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "kimi_tool_dedup.go",
+      "kimi_tool_dedup_test.go",
+      "main.go",
+      "release-candidate/candidate-packet.json"
+    ],
+    "chief_question_created_at_utc": "2026-12-28T14:37:03Z",
+    "chief_question_id": "msg_fd344f677654",
+    "chief_retains_acceptance": true,
+    "chief_v2_question_id_prior": "msg_73f0eb9a7b41",
+    "chief_v3_question_created_at_utc": "2026-12-28T12:08:10Z",
+    "chief_v3_question_id": "msg_18b72057d410",
+    "chief_v4_custody_amendment_created_at_utc": "2026-12-28T13:55:46Z",
+    "chief_v4_custody_amendment_msg_id": "msg_8e4b4e13f0a7",
+    "chief_v4_question_created_at_utc": "2026-12-28T13:47:24Z",
+    "chief_v4_question_id": "msg_6b090d28479c",
+    "chief_v4_review_disposition_ref": "e11672",
+    "chief_v4_review_disposition_summary": "CHANGES_REQUESTED on v4 packet consistency/metadata only; Chief verified all v4 tuples/diffs/custody/hash ordering at 2026-12-28T14:17:57Z and found reviewed v4 source-fix logic statically sound.",
+    "chief_v5_question_created_at_utc": "2026-12-28T14:37:03Z",
+    "chief_v5_question_id": "msg_fd344f677654",
+    "ci_yml_edited": false,
+    "expected_v5_edit_paths_4_vs_v4": [
+      ".github/workflows/qualify-tool-dedup.yml",
+      "SOURCE-PACKET.md",
+      "kimi_tool_dedup.go",
+      "release-candidate/candidate-packet.json"
+    ],
+    "expected_v5_unchanged_paths_5_vs_v4": [
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "kimi_tool_dedup_test.go",
+      "main.go"
+    ],
+    "item_223_or_202_status_edited_or_closed": false,
+    "item_223_or_202_statuses_touched": false,
+    "no_subagents_or_new_agents": true,
+    "option": "Option A source + review + packet only (owner approvals e11604/e11605 unchanged)",
+    "owner_advisor_resume_authorization_ref": "e11677",
+    "prodops_v3_acceptance_reply_id": "msg_085f85b43fa8",
+    "prodops_v4_amendment_acceptance_reply_created_at_utc": "2026-12-28T13:56:16Z",
+    "prodops_v4_amendment_acceptance_reply_id": "msg_7a4a4ef39828",
+    "prodops_v4_initial_acceptance_reply_id": "msg_52cef7c4039d",
+    "prodops_v4_initial_stop_on_drift_blocker_reply_id": "msg_87b500bb9587",
+    "prodops_v5_acceptance_reply_created_at_utc": "2026-12-28T14:38:11Z",
+    "prodops_v5_acceptance_reply_id": "msg_490d04b56bec",
+    "prodops_v5_partial_reply_created_at_utc": "2026-12-28T14:50:40Z",
+    "prodops_v5_partial_reply_id": "msg_4b6fe0618bc8",
+    "review_sequence_after_submission": "Chief full review then Advisor independent review; prodops makes zero follow-on edits after freezing until Chief instructs.",
+    "sole_writer": "prodops (orca_session_id:f08b0dba-ad88-4a89-8b62-143733ac20bf)",
+    "v5_scope_supplement_effect": "Supersedes three-path edit scope of msg_fd344f677654/acceptance: expected v5 changes 4 paths vs v4 (workflow, SOURCE-PACKET.md, candidate-packet.json, kimi_tool_dedup.go comment-only at 303-305 block); 5 other paths byte-identical to v4; zero executable/test/fixture change.",
+    "v5_scope_supplement_full_id": "request3ae154c2-1955-46c4-8ee1-e7a69b3dc142",
+    "v5_scope_supplement_ref": "request3ae154c2",
+    "version_or_catalog_source_edited": false
+  },
+  "candidate_identity": {
+    "catalog_file": "registry.json",
+    "catalog_repository_field": "https://github.com/karlorz/cpa-apply-patch",
+    "catalog_schema_version": 1,
+    "diagnosis_doc_sha256_reference_only": "5f2bcbfce9ace8e5e8d944df08ca3173d3f82c8229678cb114a26232e7c67182",
+    "live_production_9_so_filename_reference_only": "cpa-apply-patch-v0.4.4-kimi.9.so",
+    "live_production_9_so_sha256_reference_only": "a6bd30895b2e1ceab353ed780fb24c3a8e3c9ad94cddfbb1bd27c6dcaeefa8f5",
+    "plugin_author": "karlorz",
+    "plugin_id": "cpa-apply-patch",
+    "plugin_name": "Apply Patch Bridge (karlorz kimi)",
+    "plugin_version_file_line": "main.go:78",
+    "plugin_version_label": "0.4.4-kimi.9"
+  },
+  "fakewire_fixture_provenance_by_baseline": {
+    "both_byte_identical_to_v2_postimages": true,
+    "both_vs_60416bf6_status": "added (neither path exists in 60416bf6 tree)",
+    "fixtures_edited_in_v4_to_match_provenance": false,
+    "main_fakewire_blob_at_d86597d": "97fb733040ecab8e4a570478f83a9d19573c6991",
+    "main_fakewire_blob_changed_from_d86597d": "97fb733040ecab8e4a570478f83a9d19573c6991 -> cb0da204db695f22069557762dda13eae9d5f9f9",
+    "main_fakewire_current_git_blob_sha1": "cb0da204db695f22069557762dda13eae9d5f9f9",
+    "main_fakewire_differs_from_d86597d": true,
+    "main_fakewire_path": "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+    "main_fakewire_v2_and_v4_sha256": "43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad",
+    "main_fakewire_vs_d86597d_status": "modified",
+    "only_schema_probe_is_unchanged_from_d86597d": true,
+    "schema_probe_blob_at_d86597d_and_v4": "ee22912dcff9b3fde77c466ca8eef2b3b849e9aa",
+    "schema_probe_current_git_blob_sha1": "ee22912dcff9b3fde77c466ca8eef2b3b849e9aa",
+    "schema_probe_path": "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+    "schema_probe_v2_and_v4_sha256": "723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024",
+    "schema_probe_vs_d86597d_status": "unchanged"
+  },
+  "files_changed_vs_60416bf6": [
+    ".github/workflows/qualify-tool-dedup.yml",
+    "SOURCE-PACKET.md",
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+    "kimi400.go",
+    "kimi_tool_dedup.go",
+    "kimi_tool_dedup_test.go",
+    "main.go",
+    "release-candidate/candidate-packet.json"
+  ],
+  "files_changed_vs_d86597d": [
+    ".github/workflows/qualify-tool-dedup.yml",
+    "SOURCE-PACKET.md",
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+    "kimi_tool_dedup.go",
+    "kimi_tool_dedup_test.go",
+    "main.go",
+    "release-candidate/candidate-packet.json"
+  ],
+  "historical_receipt_provenance": {
+    "admitted_a2_record_sha256": "4d0377ab4dac18fba7c3765967684333464fc6bdf54247b03bc9e2403a5b48b4",
+    "all_historical_receipts_and_diffs_preserved_verbatim": true,
+    "base_commit_60416bf6": "60416bf6cfaa8f08d052b7cc13adb1d7b3e1d757",
+    "base_tree_f3cffcfc": "f3cffcfc83350f9b464c896e04177db322bed434",
+    "commit_receipt_sha256": "7878464b2113fba6f8a246a58a6917de0bcf094dd02b4179fd369e12dd0866a8",
+    "committed_diff_sha256": "bce259cce02a14eac49ac52e987aaf67b9a266993303bbab4059aac110da3545",
+    "frozen_commit_d86597d": "d86597d8747c2e16c1316480f87b5a3604fdbc5c",
+    "frozen_commit_tree_d3ca87d1": "d3ca87d1d52fcaa51dddae82e3e3def9bd61625d",
+    "hash_dag_non_circular": "Level 0 (7 code/test/workflow files) -> Level 1 (release-candidate/candidate-packet.json hashes only Level 0 in source_file_sha256) -> Level 2 (SOURCE-PACKET.md hashes Level 0 and Level 1 candidate-packet.json sha256/blob sha1) -> Level 3 (both v3 diffs embed all 9 worktree postimages) -> Level 4 (external v3 receipt hashes all 9 files, both v3 diffs, candidate-packet.json and SOURCE-PACKET.md, plus custody). External v3 receipt sha256 is computed after writing and reported only in the Chief reply on msg_18b72057d410, never inside itself, SOURCE-PACKET.md or candidate-packet.json. No prospective tree hash is computed or claimed.",
+    "pre_commit_diff_sha256": "16cf4a796fcc98bad9805868ee1a7654ccef4ad3eb9b0b739c3a1af04e06718a",
+    "pre_commit_receipt_note": "Historical snapshot taken before d86597d existed; its commit_created=false was true at its recording time and is preserved verbatim.",
+    "pre_commit_receipt_path": "/Users/karlchow/.orca/bots/prodops/tasks/item223-tool-dedup-source-packet-receipt.json",
+    "pre_commit_receipt_sha256": "eeaf6177b0bf5d1489412ecf76e91f04980b6e7e900e2791aef8343f0c9699d8",
+    "v1_frozen_commit_and_receipts_preserved": true,
+    "v2_diff_vs_60416bf6_path": "/Users/karlchow/.orca/bots/prodops/tasks/item223-tool-dedup-v2-vs-60416bf6.diff",
+    "v2_diff_vs_60416bf6_sha256": "d266a578acdf0fee50bee0227029150e8a075997facc98e3669aee509edbc587",
+    "v2_diff_vs_d86597d_path": "/Users/karlchow/.orca/bots/prodops/tasks/item223-tool-dedup-v2-vs-d86597d.diff",
+    "v2_diff_vs_d86597d_sha256": "2baad49350e665e5dcefb5b33784ba6a05795f4f897ade28667448b2a242bad5",
+    "v2_external_receipt_path": "/Users/karlchow/.orca/bots/prodops/tasks/item223-tool-dedup-source-packet-v2-receipt.json",
+    "v2_external_receipt_sha256": "382d4b89a200324fc9055e698943d880321d9f5adf2b04326f63e9135b88023a",
+    "v2_postimages_note": "v2 dirty postimages had no commit and no git tree; superseded in working tree by v3 postimages under Chief question msg_18b72057d410. All v2 external artifacts preserved byte-for-byte.",
+    "withdrawn_tree_estimate_a2e118c8": "Withdrawn tree estimate a2e118c8... superseded by actual d86597d tree d3ca87d1d52fcaa51dddae82e3e3def9bd61625d; estimate defect duplicated empty-tree 4b825dc6... entries via missing needed_dirs.discard (29 vs 27 root entries); withdrawn in msg_2d5c81909294."
+  },
+  "host_binding": {
+    "commit": "451fa226b3e6b1e7eb3def52e75604b898d5d44a",
+    "host_checkout_head_observed_read_only": "acdf5502d27552099941bcf00fee0fd0b2ac70c2",
+    "host_checkout_observation_note": "Observed local checkout baseline amended by Chief msg_8e4b4e13f0a7 from historical d9664495 to acdf5502; semantic/ABI reference remains pinned commit 451fa226/tree 74e1e490; compatibility with acdf5502 UNREVIEWED/UNRUN.",
+    "native_host_tests_run_unmodified_by_workflow": [
+      "TestKimiSemanticGuardActualHost",
+      "TestRequestInterceptorTerminationStopsChain"
+    ],
+    "preserved_native_host_test_file": "internal/pluginhost/zz_kimi_semantic_guard_host_test.go",
+    "reference_tag_informational_only": "v8.1.38-2",
+    "repository": "karlorz/CLIProxyAPI",
+    "staged_fakewire_paths_in_host_internal_pluginhost": [
+      "internal/pluginhost/zz_kap_ktd_schema_probe_test.go",
+      "internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go"
+    ],
+    "tree": "74e1e49023e1a3dc96a4872d0f58262c936e887f"
+  },
+  "host_reconciliation": {
+    "host_commit": "451fa226b3e6b1e7eb3def52e75604b898d5d44a",
+    "host_sources": {
+      "descriptor_types": "Direct entries in sourced arrays: \"\", \"function\", \"custom\" (responses_tools.go:279-284); namespace elements expand children (:285-286). Inside namespace wrappers only child types \"\", \"function\", \"custom\" with non-empty child name are appended (:260-270); nested namespace children are ignored by host (:266 switch).",
+      "direct_leaves_ignore_root_namespace_field": "responses_tools.go:279-284 pass namespace=\"\" and name as direct name.",
+      "host_function": "internal/util/responses_tools.go:86-126 (responsesToolSourcesFromGetter), loop at :275-294",
+      "priority_0": "root tools (responses_tools.go:105)",
+      "priority_1": "input items with item.Get(\"type\").String() == \"additional_tools\" (untrimmed comparison at responses_tools.go:110) .tools (:111) and root additional_tools (:116)",
+      "priority_2_conditional": "input items type==\"tool_search_output\" (:43,119) only when includeClientToolSearch is true AND IsResponsesClientToolSearchItem(item) (:119-121,138-141: TrimSpace(execution) is \"\" or \"client\"). CollectResponsesToolDescriptors passes includeClientToolSearch=false (responses_tools.go:217-219) and CollectResponsesToolWinners calls it (:330-332)."
+    },
+    "host_tree": "74e1e49023e1a3dc96a4872d0f58262c936e887f",
+    "interceptor_termination_path_host_facts": {
+      "conductor_termination": "sdk/cliproxy/auth/conductor_execution.go:1648-1657 builds RequestTerminatedError from StatusCode/Header/Body (request scope -> RequestTerminatedError, not credentialTerminatedError); request payload assignment :1622-1623; retry/failover stops at :356 and :4967.",
+      "go_error_swallowed": "internal/pluginhost/adapters_interceptors.go:23-40 (errIntercept non-nil logs warning and returns ok=false at :34-37; recover at :27-33 also swallows panics into ok=false). Therefore conflicts never return a non-nil Go error from the plugin handler; they return okEnvelope(kimiTerminationResponse{Terminate:true, ...}) with nil Go error (kimi_tool_dedup.go:136-144, main.go:425,465, main.go:1780-1786).",
+      "terminate_honored": "adapters_interceptors.go:221-229 copies Terminate, TerminateScope, StatusCode, ResponseHeaders, ResponseBody for schema 1 and 2."
+    },
+    "leaf_local_name_rule": "ktdValidateLeafFields (kimi_tool_dedup.go:893-942) resolves TrimSpace(name) else TrimSpace(function.name), matching host responsesToolName (internal/util/responses_tools.go:143-149).",
+    "namespace_qualification_exact_port": "ktdQualifyNamespaceToolName (kimi_tool_dedup.go:862-875) ports host QualifyResponsesNamespaceToolName (internal/util/responses_tools.go:64-77) verbatim.",
+    "plugin_scan_sources_and_explicit_supersets": {
+      "bare_input_namespace_plugin_only_superset": "Bare input items of type==\"namespace\" are NOT collected as a source by host responsesToolSourcesFromGetter (responses_tools.go:86-126; appendNamespaceChildren :251-274 is called only from sourced arrays at :286). Plugin covers them ONLY as a documented plugin-only superset at priority 3 appended last (kimi_tool_dedup.go:1262, pri=3 at :1227), below all host sources, without claiming host collects them. Selected child array (.tools preferred over .children per ktdValidateNamespaceWrapperMap kimi_tool_dedup.go:947-976) is validated and budgeted like other arrays:equal canonical leaves dedup leaf-only keeping wrapper items/fields; unequal declarations sharing emitted name fail request-scoped 400 even across source priorities. Tradeoff:a bare input namespace host would ignore can still cause a conservative plugin 400 on unequal collision. Nested namespaces rejected 400 (:1117).",
+      "client_tool_search_output_coverage": "input tool_search_output with TrimSpace(execution) in {\"\", \"client\"} collected at priority 2 (execTrim check at kimi_tool_dedup.go:1242), matching IsResponsesClientToolSearchItem (responses_tools.go:138-141). Server execution (\"server\") skipped so its .tools are never merged/dropped (F fixtures kimi_tool_dedup_test.go:603-631). Because plugin preflight runs before host translator tool_search flag is known, client tool_search_output arrays are conservatively included at p2 even though host CollectResponsesToolDescriptors uses includeClientToolSearch=false (:218).",
+      "matched_host_sources_in_host_order": "Host responsesToolSourcesFromGetter (responses_tools.go:86-126): root tools p0 (:105); input additional_tools .tools in input order p1 (:109-114) then root additional_tools p1 (:116); client tool_search_output .tools in input order p2 (:117-124) where IsResponsesClientToolSearchItem requires TrimSpace(execution) in {\"\", \"client\"} (:138-141). Plugin ktdScanToolArrays (kimi_tool_dedup.go:1053-1273) appends sources in exact host order at lines 1258-1262 (root tools :1258, inAddSources input order :1259, root additional_tools :1260, inSearchSources input order :1261). Discovered tool_search_output sources are never interleaved with declared additional_tools.",
+      "namespace_tools_vs_children_selection": "ktdValidateNamespaceWrapperMap (kimi_tool_dedup.go:947-976) selects tools when present non-null (array required), else children when present non-null (array required), else none. Host appendNamespaceChildren (:253-258) falls back when tools missing or non-array. Plugin rejects non-array non-null tools/children with 400 under malformed-container safety; on valid arrays selection matches host.",
+      "non_leaf_tools_never_merged_or_dropped": "Only types \"\", \"function\", \"custom\" (ktdIsLeafToolType kimi_tool_dedup.go:877-879) are leaves; other types (web_search, tool_search) and namespace wrappers get isLeaf=false in ktdScanToolArrays (:1053-1273) and keepMask true in Stage 2 (:1334-1472). Survivor relative order preserved by index-order filtering.",
+      "semantic_winner_precedence_A": "Stage 2 ranks leaves by SourcePriority asc, Direct=true first within equal priority, then host leaf encounter order asc (sort.Slice at kimi_tool_dedup.go:1385; encounterSeq per named leaf in source pre-order at :1147, matching host Order=len(descriptors) at responses_tools.go:247; direct=isLeaf&&len(nsChain)==0 matching host Direct at :281-284,268). Matches responsesToolDescriptorPrecedes (:319-327) and winner replacement (:339-348). keepMask computed before mutation (drop marked at :1422); Pass 2 bottom-up sjson.SetRawBytes only on arrays with drops (:1429..1460), re-reading current parent raw bytes after child rewrites so parent indices stay valid and survivor raw post-rewrite bytes and relative array positions are preserved."
+    },
+    "post_plugin_limits_not_claimed_covered": [
+      "Payload config ApplyPayloadConfigWithRequestDoc (internal/runtime/executor/kimi_executor.go:627 and :761) runs after plugin request interception and can still modify tools.",
+      "Compaction paths (kimi_executor.go:575-592, :719-727) and normalizeKimiToolsDoc / normalizeKimiToolArray ($ref/$defs rewrite and namespace tools/children recursion at :1677 and :1718-1748) run downstream.",
+      "NormalizeApplyPatchResponsesRequestDoc (internal/runtime/executor/helps/apply_patch_responses.go:29, winners at :37, custom->function conversion and format deletion at :92-99) and CollectResponsesToolWinners (internal/util/responses_tools.go:330-348) run after plugin dedup; plugin preflight/dedup prevents unequal original declarations from silently merging through the plugin bridge, but cannot prevent downstream host winner selection among distinct emitted names.",
+      "Duplicate namespace wrappers are preserved (never merged or removed) per Finding 2/3; upstream acceptance of duplicate namespace wrappers is NOT claimed.",
+      "Actual incident injection route remains unproven: diagnosis doc (sha256 5f2bcbfce9ace8e5e8d944df08ca3173d3f82c8229678cb114a26232e7c67182) establishes positions 0 and 271 upstream indexes only; post-plugin payload config/compaction remain unresolved provenance limits."
+    ],
+    "v4_host_checkout_observation_baseline": "acdf5502d27552099941bcf00fee0fd0b2ac70c2 (refs/heads/main, tree 6a02c632d32d820bb91df75a77396e4a69e2f653, clean worktree) — preservation baseline only; compatibility with host checkout UNREVIEWED/UNRUN.",
+    "v4_source_access_method": "Explicit git show 451fa226:FILE_PATH read-only object access only (verified responses_tools.go, conductor_execution.go, adapters_interceptors.go objects at 451fa226); zero unqualified host working-tree file reads used for source facts."
+  },
+  "immutable_version_name_digest_catalog_binding": {
+    "candidate_remains_diagnostic_label": "0.4.4-kimi.9",
+    "candidate_status": "DIAGNOSTIC_UNQUALIFIED_CANDIDATE_DIRTY_POSTIMAGES",
+    "diagnostic_qualification": {
+      "diagnostic_only": true,
+      "label": "0.4.4-kimi.9",
+      "prospective_tree_claimed": false,
+      "proves_final_V": false,
+      "scope": "Proves at most that one exact candidate source commit/tree labeled 0.4.4-kimi.9 built and passed its authored tests on hosted runners when separately authorized and dispatched.",
+      "so_sha256": null,
+      "so_sha256_status": "UNBUILT (0 local builds; hosted build unrun and unauthorized)",
+      "source_commit_sha1_for_v3": null,
+      "source_commit_sha1_for_v4": null,
+      "source_commit_status": "UNCREATED (v2, v3 and v4 are uncommitted dirty postimages over d86597d8747c2e16c1316480f87b5a3604fdbc5c)",
+      "source_tree_sha1_for_v3": null,
+      "source_tree_sha1_for_v4": null
+    },
+    "final_immutable_release_V": {
+      "final_V_catalog_digest": null,
+      "final_V_commit_sha1": null,
+      "final_V_so_sha256": null,
+      "final_V_tree_sha1": null,
+      "release_authorized": false,
+      "required_separate_steps": [
+        "Separate reviewed source edit changing pluginVersion at main.go:78 from 0.4.4-kimi.9 to a new immutable version string V (never reusing 0.4.4-kimi.9 for a new artifact identity).",
+        "Separate commit producing a new commit SHA1 and new git tree SHA1; source bytes and tree differ from the diagnostic .9 candidate.",
+        "Fresh hosted build at that exact V commit/tree producing cpa-apply-patch-v<V>.so with its own new SHA256 digest and ABI verification.",
+        "Fresh catalog registry.json entry (schema_version 1, plugin id cpa-apply-patch, filename and digest matching the built V artifact and reviewed repository metadata) reviewed and bound to V.",
+        "Fresh hosted qualification (unit, ABI, fakewire at host 451fa226, native guard and conductor termination tests) executed against the exact V commit/tree and V .so digest."
+      ],
+      "status": "UNDEFINED_REQUIRES_SEPARATE_SOURCE_EDIT_COMMIT_BUILD_CATALOG_AND_QUALIFICATION",
+      "version_value_V": null
+    },
+    "finding": 8,
+    "non_carryover_rule": {
+      "changing_pluginVersion_or_V_carries_over_dot9_qualification": false,
+      "changing_pluginVersion_or_V_carries_over_so_digest": false,
+      "live_production_9_so_collision_warning": "Live production .9 .so has SHA256 a6bd30895b2e1ceab353ed780fb24c3a8e3c9ad94cddfbb1bd27c6dcaeefa8f5 under filename cpa-apply-patch-v0.4.4-kimi.9.so; a new diagnostic build reusing label 0.4.4-kimi.9 can emit the same filename with a different SHA256 and must never overwrite or be conflated with the live production artifact.",
+      "live_production_9_so_sha256_reference_only": "a6bd30895b2e1ceab353ed780fb24c3a8e3c9ad94cddfbb1bd27c6dcaeefa8f5",
+      "one_existing_build_can_prove_both_dot9_and_final_V": false,
+      "reason": "Changing pluginVersion (main.go:78) changes Go source and Makefile output filename dist/cpa-apply-patch-v$(VERSION).so, producing new git tree/commit and new .so bytes/SHA256; .9 qualification/digest never transfers to final V. Renaming unchanged .so bytes PRESERVES the .so SHA256 content digest, but filename, catalog metadata and qualification binding still require fresh review and never carry over by rename.",
+      "renaming_so_carries_over_filename_catalog_or_qualification_binding": false,
+      "renaming_so_requires_fresh_filename_catalog_qualification_binding_review": true,
+      "renaming_unchanged_so_changes_so_sha256": false,
+      "renaming_unchanged_so_preserves_so_sha256": true
+    },
+    "pluginVersion_source_location": "main.go:78",
+    "pluginVersion_source_value": "0.4.4-kimi.9",
+    "title": "Diagnostic 0.4.4-kimi.9 label separated from final immutable release version V",
+    "v4_non_carryover_narrowing_note": "v4 removed the ambiguous combined rename boolean from non_carryover_rule (the field conflating rename with dot9 qualification/digest carry-over); unchanged .so bytes preserve SHA256 while filename, catalog and qualification bindings require their own fresh review and never carry over by rename; diagnostic .9 vs final V separation and later source/build/digest/catalog/qualification gates are unchanged.",
+    "version_catalog_source_edits_made": false
+  },
+  "kind": "item223_tool_dedup_release_candidate_packet_v5",
+  "level0_files_7_detail": {
+    ".github/workflows/qualify-tool-dedup.yml": {
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "git_blob_sha1": "5dfa16fdad66a4b99f80867696d86a3dce50899e",
+      "lines": 1188,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "25d2f547412d2421bbaa717f2b283cad9f0ceb1ce8726cb4f206937bba927dbc",
+      "size_bytes": 62685,
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": false
+    },
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt": {
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "git_blob_sha1": "cb0da204db695f22069557762dda13eae9d5f9f9",
+      "lines": 666,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad",
+      "size_bytes": 28744,
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt": {
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "unchanged",
+      "git_blob_sha1": "ee22912dcff9b3fde77c466ca8eef2b3b849e9aa",
+      "lines": 20,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024",
+      "size_bytes": 737,
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "kimi400.go": {
+      "change_vs_60416bf6": "modified",
+      "change_vs_d86597d": "unchanged",
+      "git_blob_sha1": "23e83e9a8c82f930946e37b9a8d960e5259e4e24",
+      "lines": 510,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "a3d306ec8593151b961b125da5bca599dc0d7fb645909a30d71d2758192f4472",
+      "size_bytes": 16006,
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "kimi_tool_dedup.go": {
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "git_blob_sha1": "31aeeda03032b847cf77123312bf7088876b91c2",
+      "lines": 1777,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "a76b39459fcf13d8c76a0ac00c102d51d4ec5e70bcdc604e00ef362ce72616f9",
+      "size_bytes": 54823,
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": false
+    },
+    "kimi_tool_dedup_test.go": {
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "git_blob_sha1": "7972484c8e30e838b28e414595cc47626bc9406a",
+      "lines": 2342,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "96fda96dc46707a136ed68ece9aa90a74748035461a0c3839e551c7081add9da",
+      "size_bytes": 117763,
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": true
+    },
+    "main.go": {
+      "change_vs_60416bf6": "modified",
+      "change_vs_d86597d": "modified",
+      "git_blob_sha1": "53844cfc957b161792f5d1fbfe856c6178a15b9b",
+      "lines": 1803,
+      "mode": "100644",
+      "mode_octal_stat": "0o644",
+      "sha256": "32957c345bfea09e2dfb93ef023200bbfd4c55555401a28b8fbca9ee14cd66be",
+      "size_bytes": 60243,
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    }
+  },
+  "nine_path_manifest_and_base_blobs": {
+    ".github/workflows/qualify-tool-dedup.yml": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "56e50325d9e34c5d82766c2a0723cf91f6dc47cd",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": false
+    },
+    "SOURCE-PACKET.md": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "d8c3cb68e909e774aaba470f1daa5abdf81ee33f",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 4 external v5 receipt (for Level 1 and Level 2 postimage hashes); omitted here to keep DAG non-circular",
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": false
+    },
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "97fb733040ecab8e4a570478f83a9d19573c6991",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "ee22912dcff9b3fde77c466ca8eef2b3b849e9aa",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "unchanged",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "kimi400.go": {
+      "blob_sha1_at_60416bf6": "9605e8e5305737c1e6eaef15165dc2bd10fd8e7c",
+      "blob_sha1_at_d86597d": "23e83e9a8c82f930946e37b9a8d960e5259e4e24",
+      "change_vs_60416bf6": "modified",
+      "change_vs_d86597d": "unchanged",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "kimi_tool_dedup.go": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "ec54740fcd12a550a676f9dd082917282f90ee0d",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": false
+    },
+    "kimi_tool_dedup_test.go": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "612fc1c87a3a8a2d554f9833863051133933a929",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": true
+    },
+    "main.go": {
+      "blob_sha1_at_60416bf6": "b0d1a519dce743920b5c96adc6fab8cd624829e2",
+      "blob_sha1_at_d86597d": "757da35b03b63cbe5d35136a6cad23ade53a6988",
+      "change_vs_60416bf6": "modified",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 0 source_file_sha256 and level0_files_7_detail in this file",
+      "unchanged_from_v2_postimage": true,
+      "unchanged_from_v3_postimage": true,
+      "unchanged_from_v4_postimage": true
+    },
+    "release-candidate/candidate-packet.json": {
+      "blob_sha1_at_60416bf6": null,
+      "blob_sha1_at_d86597d": "7b72655fd53973390fbdb941d6d7455e5a28735f",
+      "change_vs_60416bf6": "added",
+      "change_vs_d86597d": "modified",
+      "mode": "100644",
+      "postimage_hash_location": "Level 2 SOURCE-PACKET.md and Level 4 external v5 receipt (for Level 1 postimage hash); omitted here to keep DAG non-circular",
+      "unchanged_from_v2_postimage": false,
+      "unchanged_from_v3_postimage": false,
+      "unchanged_from_v4_postimage": false
+    }
+  },
+  "per_finding_disposition_summary": {
+    "1": "Strict 422 first main.go:409-415 (return :413, no manifest before 422); read-only preflight main.go:418-427 (call :420, conflict manifest :423, return :425) before compat :429, bridge :436, orphan :441, reasoning :447-452 and dedup :454; preflightKimiToolDeclarationsWithBudget kimi_tool_dedup.go:1286-1323 compares original canonical objects via bytes.Equal(prevCanon, el.canon) at :1307; no sjson/SetRawBytes/rewriteRequestBody in preflight.",
+    "2": "Collision key is only exact uncapped host-emitted name (ktdQualifyNamespaceToolName kimi_tool_dedup.go:866-879 for namespace children, local name for direct leaves ignoring root namespace field per ktdValidateLeafFields :897-946); Stage 2 winner order uses host SourcePriority/Direct/Order (A).",
+    "3": "Canonical decode UseNumber, duplicate keys/lone surrogates/trailing data rejected, budgeted at kimi_tool_dedup.go:824-857 with separate raw b.bytes (:825) and canonical b.canonBytes (:852); complete bounded diagnostic hook path (safeEmitKimi400Manifest :250-255, emitKtdBoundedManifest :299-589) bypasses legacy logger on main.go:423,463,473; narrowed privacy disclosure and truthful recover/per-pass limits documented in C. All AUTHORED_UNRUN.",
+    "4": "Admission E (job1 :107-146, job2 :532-567) exact HEAD/tree/direct sole parent 60416bf6, rejects d86597d and descendants; host_stage baseline (:628-769) and always() final_integrity guard (:904-1149) per D.",
+    "5": "Fakewire PASS ledger unchanged: 19 exact leaf paths, 3 parent top paths, 2 native top paths, pass==1/fail==0/skip==0 and descendant fail/skip==0 rules, 10 KAPKTD_CONFLICT_ZERO_UPSTREAM markers, version=0.4.4-kimi.9 marker (workflow text inspected read-only; workflow checks unrun in v4). Provenance by baseline (fixtures not edited in v4): both ci/fakewire/*.txt fixtures are byte-identical to v2 postimages (main fakewire SHA256 43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad, schema probe SHA256 723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024); vs frozen d86597d ONLY the schema probe is unchanged (blob ee22912dcff9b3fde77c466ca8eef2b3b849e9aa), while main fakewire is modified vs d86597d (base blob 97fb733040ecab8e4a570478f83a9d19573c6991 -> current blob cb0da204db695f22069557762dda13eae9d5f9f9, SHA256 43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad); vs 60416bf6 both .txt fixtures are added (absent in 60416bf6). All tests AUTHORED_UNRUN.",
+    "6": "ABI requires all four exports explicitly (cliproxy_plugin_init, cliproxyPluginCall, cliproxyPluginFree, cliproxyPluginShutdown) via nm -D and manifest cross-check, ELF aarch64 verified in hosted job; unrun and unauthorized locally (AUTHORED_UNRUN).",
+    "7": "Legacy ci.yml push.branches [\"**\"] at ci.yml:4-5 (on block ci.yml:3-6) covers branch pushes only (any branch name) and fires 3 uncapped jobs (default 360 min/job = 1080 job-min ceiling per branch push). Tag-only pushes do NOT trigger ci.yml via push.branches (no push.tags); no tag route granted and nothing proved about other workflows. Manual workflow_dispatch only (15+15=30 proposed job-minutes), run_attempt==1, permissions contents:read; no route selected or authorized.",
+    "8": "Diagnostic 0.4.4-kimi.9 label (main.go:78 unchanged) separate from final immutable V. Renaming unchanged .so bytes preserves .so SHA256 (content hash unchanged); filename/catalog/qualification binding requires fresh review and does not carry over by rename. pluginVersion change requires separate final-V source/build/digest/catalog/qualification chain."
+  },
+  "publication_budget_and_route": {
+    "cannot_authorize_publication_as_is": true,
+    "ci_authorized_now": false,
+    "default_ref_availability_status": "UNVERIFIED",
+    "excludes_automatic_legacy_push_runs": true,
+    "finding": 7,
+    "legacy_ci_yml_jobs": [
+      {
+        "github_default_timeout_minutes": 360,
+        "job_id": "unit",
+        "line": ".github/workflows/ci.yml:12",
+        "runs_on": "ubuntu-24.04-arm",
+        "runs_on_line": ".github/workflows/ci.yml:13",
+        "timeout_minutes_explicit": null
+      },
+      {
+        "github_default_timeout_minutes": 360,
+        "job_id": "fake-wire",
+        "line": ".github/workflows/ci.yml:60",
+        "runs_on": "ubuntu-24.04-arm",
+        "runs_on_line": ".github/workflows/ci.yml:61",
+        "timeout_minutes_explicit": null
+      },
+      {
+        "github_default_timeout_minutes": 360,
+        "job_id": "semantic-request-scope",
+        "line": ".github/workflows/ci.yml:138",
+        "runs_on": "ubuntu-24.04-arm",
+        "runs_on_line": ".github/workflows/ci.yml:139",
+        "timeout_minutes_explicit": null
+      }
+    ],
+    "legacy_ci_yml_other_facts": {
+      "gofmt_list_omits_new_dedup_files_line": ".github/workflows/ci.yml:23",
+      "pinned_host_3a7ee55_line": ".github/workflows/ci.yml:151-160",
+      "pinned_host_3e39a77_line": ".github/workflows/ci.yml:88-98",
+      "single_match_alternation_abi_grep_line": ".github/workflows/ci.yml:48"
+    },
+    "legacy_ci_yml_sha256": "858969b787e4075318528b1a97a988bd6350663b763ebf7ed439df051f69c7a4",
+    "legacy_ci_yml_triggers": {
+      "any_push_to_any_branch_triggers_legacy_jobs": true,
+      "covers_branch_pushes_only": true,
+      "grants_no_tag_route": true,
+      "note": "push.branches [\"**\"] matches branch pushes to any branch. Tag-only pushes do not trigger ci.yml via push.branches (no push.tags at ci.yml:4-5). Grants no tag route and proves nothing about other workflows.",
+      "on_block_lines": ".github/workflows/ci.yml:3-6",
+      "proves_nothing_about_other_workflows": true,
+      "push_branches": [
+        "**"
+      ],
+      "push_branches_line": ".github/workflows/ci.yml:5",
+      "push_key_line": ".github/workflows/ci.yml:4",
+      "push_tags_key_present_in_ci_yml": false,
+      "tag_only_push_triggers_ci_yml_via_push_branches": false,
+      "workflow_dispatch_line": ".github/workflows/ci.yml:6"
+    },
+    "legacy_ci_yml_unchanged": true,
+    "legacy_push_default_ceiling_job_minutes_per_push_event": 1080,
+    "legacy_push_jobs_count": 3,
+    "manual_proposed_job_minutes": 30,
+    "proposed_manual_workflow": {
+      "go_toolchain_resolution_status": "UNVERIFIED",
+      "jobs": [
+        {
+          "job_id": "unit-build",
+          "line": ".github/workflows/qualify-tool-dedup.yml:76",
+          "runs_on": "ubuntu-24.04-arm",
+          "timeout_line": ".github/workflows/qualify-tool-dedup.yml:78",
+          "timeout_minutes": 15
+        },
+        {
+          "job_id": "fakewire-host451",
+          "line": ".github/workflows/qualify-tool-dedup.yml:500",
+          "needs": [
+            "unit-build"
+          ],
+          "needs_line": ".github/workflows/qualify-tool-dedup.yml:504",
+          "runs_on": "ubuntu-24.04-arm",
+          "timeout_line": ".github/workflows/qualify-tool-dedup.yml:502",
+          "timeout_minutes": 15
+        }
+      ],
+      "path": ".github/workflows/qualify-tool-dedup.yml",
+      "permissions_line": ".github/workflows/qualify-tool-dedup.yml:59",
+      "runner_label_availability_status": "UNVERIFIED",
+      "sequential_proposed_job_minutes": 30,
+      "trigger": "workflow_dispatch only",
+      "trigger_line": ".github/workflows/qualify-tool-dedup.yml:47"
+    },
+    "publication_route_proposal": {
+      "candidate_routes": [
+        {
+          "budget_if_approved_separately": "Proposed manual 30 job-minutes plus legacy push job-minutes only to the extent the separately reviewed trigger control provably prevents legacy push jobs; without such separate control, legacy push adds up to 1080 job-minutes per push event.",
+          "implemented_in_this_packet": false,
+          "route_id": "separately_reviewed_trigger_control",
+          "separate_review_required": true,
+          "summary": "Keep legacy ci.yml byte-unchanged in this candidate; handle push-trigger control in a separately reviewed, separately authorized change (for example a reviewed workflow trigger policy or dedicated non-push ref/release mechanism) before any push."
+        },
+        {
+          "budget_job_minutes_explicit_formula": "30 manual proposed job-minutes + (number of push events) x (3 legacy jobs x explicit per-job timeout ceiling). At unmodified legacy defaults (no timeout-minutes set), GitHub default is 360 min/job, giving 1080 job-minutes per push event and 1110 job-minutes for 1 push + 1 manual dispatch; an owner-set lower legacy timeout would itself be a separate reviewed source edit.",
+          "implemented_in_this_packet": false,
+          "route_id": "account_for_legacy_push_jobs",
+          "separate_review_required": true,
+          "summary": "Keep legacy ci.yml triggers unchanged and explicitly budget legacy push runs alongside the manual run for every push event required to publish."
+        }
+      ],
+      "decision": null,
+      "decision_state": "UNAUTHORIZED_HOLD",
+      "future_explicit_decision_required": "Owner and Chief must explicitly choose and separately authorize ONE bounded publication route (or hold publication) in a future decision before any push, ref creation, or CI dispatch. Under E any candidate commit also requires a new explicit construction grant binding the fully accepted candidate tree as exact-tree sole child of 60416bf6 before object construction.",
+      "no_route_selected_or_authorized_now": true,
+      "status": "PROPOSAL_ONLY_UNDECIDED"
+    },
+    "push_authorized_now": false,
+    "registration_and_default_ref_explanation": "Workflow registration on the remote default branch and default-ref workflow_dispatch availability cannot be verified from local unpushed dirty postimages and no online/GitHub API query was performed. workflow_dispatch of a non-default-branch workflow file also depends on GitHub registration rules that remain UNVERIFIED offline.",
+    "title": "Publication budget and legacy ci.yml push trigger exclusion",
+    "why_cannot_authorize_publication_as_is": "Proposed 30 job-minutes covers only the two manual workflow_dispatch jobs (15+15). Pushing a branch to publish triggers unchanged legacy ci.yml via push.branches [\"**\"] (ci.yml:4-5, branch pushes only), adding 3 ubuntu-24.04-arm jobs with no explicit timeout-minutes (GitHub default 360 min/job = 1080 job-min ceiling per branch push, 30+1080 = 1110 combined ceiling job-minutes). Tag-only pushes do not trigger ci.yml via push.branches (no push.tags), but that grants no tag route and proves nothing about other workflows. Neither push type nor dispatch is authorized.",
+    "workflow_registration_status": "UNVERIFIED"
+  },
+  "qualification_workflow_binding": {
+    "admission_lines": {
+      "fakewire_host451": ".github/workflows/qualify-tool-dedup.yml:532-567",
+      "unit_build": ".github/workflows/qualify-tool-dedup.yml:107-146"
+    },
+    "attempt_guard": "github.run_attempt == 1 and github.event_name == workflow_dispatch; concurrency cancel-in-progress false",
+    "default_ref_availability_status": "UNVERIFIED",
+    "fakewire_step_lines": ".github/workflows/qualify-tool-dedup.yml:770-903",
+    "final_integrity_step_lines": ".github/workflows/qualify-tool-dedup.yml:904-1149",
+    "go_version_pin": "1.26.10",
+    "host_stage_lines": ".github/workflows/qualify-tool-dedup.yml:628-769",
+    "hosted_abi_exports_required_explicitly": [
+      "cliproxy_plugin_init",
+      "cliproxyPluginCall",
+      "cliproxyPluginFree",
+      "cliproxyPluginShutdown"
+    ],
+    "job_timeouts_minutes": {
+      "fakewire-host451": 15,
+      "unit-build": 15
+    },
+    "permissions": {
+      "contents": "read"
+    },
+    "runs_on": "ubuntu-24.04-arm",
+    "source_contract_lines": ".github/workflows/qualify-tool-dedup.yml:147-291",
+    "trigger": "workflow_dispatch only (inputs expected_head, expected_tree)",
+    "unit_step_lines": ".github/workflows/qualify-tool-dedup.yml:316-355",
+    "workflow_execution_status": "AUTHORED_UNRUN",
+    "workflow_git_blob_sha1": "5dfa16fdad66a4b99f80867696d86a3dce50899e",
+    "workflow_path": ".github/workflows/qualify-tool-dedup.yml",
+    "workflow_registration_status": "UNVERIFIED",
+    "workflow_sha256": "25d2f547412d2421bbaa717f2b283cad9f0ceb1ce8726cb4f206937bba927dbc",
+    "workflow_v5_edit_scope_note": "v5 workflow edit confined to comment/input description lines 15,16,19,51,55 (neutral accepted candidate tree / dirty candidate postimages wording); executable text including admission 107-146 and 532-567 and host pins byte-identical to v4 (source-verified, workflow unrun)."
+  },
+  "recorded_at_utc": "2026-12-28T14:52:40.295929+00:00",
+  "review_dispositions": {
+    "advisor_msg_6b59183122fe": {
+      "answering_msg_id": "msg_c1aa94199cd4",
+      "created_at_utc": "2026-12-28T14:34:43Z",
+      "custody_checks_context": "Opening and closing 56/56 custody checks reported by Chief as passed at 14:27:37Z and 14:31:35Z.",
+      "per_v4_correction_dispositions": {
+        "1": "Resolved statically (36 entries, no doubled commas)",
+        "2": "Resolved statically (slice arg correct)",
+        "3": "Resolved statically (cap-before-increment and summaries)",
+        "4": "Adequately authored, UNRUN",
+        "5": "Resolved statically (fakewire baselines)",
+        "6": "Resolved statically (rename/.9 vs V)",
+        "7": "Partially resolved at v4; regenerated cleanly in v5"
+      },
+      "summary": "Source fixes and nine new boundary fixtures satisfy static correction contract; no new defect in reviewed logic. Findings: 1 stale L1 blob/size at v4 SOURCE-PACKET.md:32; 2 v4 SOURCE-PACKET.md:61 false byte-identical-to-v3 label on packet itself; 3 four-vs-five counter swap delta wording (and source comment 303-305 note); 4 stale v3 tree / dirty v3 labels. Withheld v4 source acceptance pending bounded correction.",
+      "verdict": "CHANGES_REQUESTED"
+    },
+    "chief_disposition_ref_e11672": {
+      "chief_verification_time_utc": "2026-12-28T14:17:57Z",
+      "context_question_msg_id": "msg_c1aa94199cd4",
+      "disposition": "CHANGES_REQUESTED (packet consistency/metadata); source fixes statically sound and ready for independent review"
+    },
+    "owner_advisor_resume_ref": "e11677",
+    "prodops_advisor_contacted_by_prodops": false,
+    "supplement_request3ae154c2_disposition": "Accepted and applied as fourth v5-changed path: comment-only clarification at kimi_tool_dedup.go:303-304 so preInSeen is explicitly internal; five other paths byte-identical to v4; zero executable/test/fixture change; deadlines unchanged; substantive partial sent as msg_4b6fe0618bc8 at 2026-12-28T14:50:40Z."
+  },
+  "schema_version": 5,
+  "source_file_sha256": {
+    ".github/workflows/qualify-tool-dedup.yml": "25d2f547412d2421bbaa717f2b283cad9f0ceb1ce8726cb4f206937bba927dbc",
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt": "43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad",
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt": "723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024",
+    "kimi400.go": "a3d306ec8593151b961b125da5bca599dc0d7fb645909a30d71d2758192f4472",
+    "kimi_tool_dedup.go": "a76b39459fcf13d8c76a0ac00c102d51d4ec5e70bcdc604e00ef362ce72616f9",
+    "kimi_tool_dedup_test.go": "96fda96dc46707a136ed68ece9aa90a74748035461a0c3839e551c7081add9da",
+    "main.go": "32957c345bfea09e2dfb93ef023200bbfd4c55555401a28b8fbca9ee14cd66be"
+  },
+  "status": {
+    "all_tests_status": "AUTHORED_UNRUN",
+    "base_parent_tree_sha1": "f3cffcfc83350f9b464c896e04177db322bed434",
+    "builds_executed_locally": 0,
+    "candidate_commit_sha1": null,
+    "candidate_qualified": false,
+    "ci_authorized": false,
+    "commit_created_for_v2_revision": false,
+    "commit_created_for_v3_revision": false,
+    "commit_created_for_v4_revision": false,
+    "commit_created_for_v5_revision": false,
+    "detached_head": true,
+    "diagnostic_label_only": "0.4.4-kimi.9",
+    "dirty_v3_has_no_commit_or_tree": true,
+    "dirty_v4_has_no_commit_or_tree": true,
+    "dirty_v5_has_no_commit_or_tree": true,
+    "formatting_status": "AUTHORED_UNRUN",
+    "gofmt_or_formatter_runs_locally": 0,
+    "head_commit_sha1": "d86597d8747c2e16c1316480f87b5a3604fdbc5c",
+    "head_sole_parent_sha1": "60416bf6cfaa8f08d052b7cc13adb1d7b3e1d757",
+    "head_tree_sha1": "d3ca87d1d52fcaa51dddae82e3e3def9bd61625d",
+    "host_source_reference_object": "451fa226b3e6b1e7eb3def52e75604b898d5d44a",
+    "index_untouched_no_git_add": true,
+    "prospective_tree_claimed": false,
+    "prospective_tree_sha1": null,
+    "push_authorized": false,
+    "release_authorized": false,
+    "state": "V5_DIRTY_POSTIMAGES_OVER_FROZEN_d86597d_UNCOMMITTED",
+    "tests_executed_locally": 0,
+    "v2_had_no_commit_or_tree": true,
+    "vet_or_compiler_runs_locally": 0
+  },
+  "tests": {
+    "all_tests_status": "AUTHORED_UNRUN",
+    "expected_conflict_marker_count": 10,
+    "fakewire_exact_leaf_count": 19,
+    "fakewire_exact_leaf_paths": [
+      "TestKAPKTDToolDedupEquivalentFinalWire/schemaVersion1_strict_off",
+      "TestKAPKTDToolDedupEquivalentFinalWire/schemaVersion2_strict_on",
+      "TestKAPKTDToolDedupStreamFinalWireAndRestore/schemaVersion1_strict_off",
+      "TestKAPKTDToolDedupStreamFinalWireAndRestore/schemaVersion2_strict_on",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/description_conflict",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/parameters_conflict",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/duplicate_key_uncertainty",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/bridged_exec_grammar_vs_text",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/bridged_apply_patch_custom_vs_function",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/description_conflict",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/parameters_conflict",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/duplicate_key_uncertainty",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/bridged_exec_grammar_vs_text",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/bridged_apply_patch_custom_vs_function",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/stream_conflict_zero_upstream_no_retry",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion1_strict_off/gin_http_constant_redacted_400",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/stream_conflict_zero_upstream_no_retry",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry/schemaVersion2_strict_on/gin_http_constant_redacted_400",
+      "TestKAPKTDToolDedupStrictUnsafePrecedence"
+    ],
+    "fakewire_parent_top_paths": [
+      "TestKAPKTDToolDedupEquivalentFinalWire",
+      "TestKAPKTDToolDedupStreamFinalWireAndRestore",
+      "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry"
+    ],
+    "fakewire_top_level_count": 4,
+    "hosted_tests_executed_or_authorized": 0,
+    "ledger_rule": "Each required exact Test path in go test -json must have pass==1, fail==0, skip==0 and zero fail/skip on any descendant path (prefix path + \"/\"), with package pass>=1, package fail==0 and go_rc==0. Missing, skipped, failed or duplicate/missing-pass cases fail the ledger explicitly. Expected KAPKTD_CONFLICT_ZERO_UPSTREAM marker count is 10.",
+    "native_top_paths": [
+      "TestKimiSemanticGuardActualHost",
+      "TestRequestInterceptorTerminationStopsChain"
+    ],
+    "tests_executed_locally": 0,
+    "unit_required_count": 15,
+    "unit_required_tests": [
+      {
+        "end_line": 324,
+        "location": "kimi_tool_dedup_test.go:284-324",
+        "name": "TestKimiToolDedupSameArrayAndAdditionalEquivalent",
+        "start_line": 284,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 358,
+        "location": "kimi_tool_dedup_test.go:326-358",
+        "name": "TestKimiToolDedupKeyOrderEqualButOneNotOnePointZero",
+        "start_line": 326,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 412,
+        "location": "kimi_tool_dedup_test.go:360-412",
+        "name": "TestKimiToolDedupFieldConflicts",
+        "start_line": 360,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 484,
+        "location": "kimi_tool_dedup_test.go:414-484",
+        "name": "TestKimiToolDedupDuplicateKeysSurrogatesAndTrailingData",
+        "start_line": 414,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 571,
+        "location": "kimi_tool_dedup_test.go:486-571",
+        "name": "TestKimiToolDedupNamespaceNonMergeAndUncappedQualification",
+        "start_line": 486,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 632,
+        "location": "kimi_tool_dedup_test.go:573-632",
+        "name": "TestKimiToolDedupToolSearchOutputCoverage",
+        "start_line": 573,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 678,
+        "location": "kimi_tool_dedup_test.go:634-678",
+        "name": "TestKimiToolDedupGuard422Precedence",
+        "start_line": 634,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 727,
+        "location": "kimi_tool_dedup_test.go:680-727",
+        "name": "TestKimiToolDedupNonKimiAndNonScopeByteIdentity",
+        "start_line": 680,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 818,
+        "location": "kimi_tool_dedup_test.go:729-818",
+        "name": "TestKimiToolDedupCustomToolNamesCallIDIndexAndSSEParity",
+        "start_line": 729,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 1409,
+        "location": "kimi_tool_dedup_test.go:820-1409",
+        "name": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 820,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 1469,
+        "location": "kimi_tool_dedup_test.go:1425-1469",
+        "name": "TestKimiToolDedupCanonicalRulesDirect",
+        "start_line": 1425,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 1616,
+        "location": "kimi_tool_dedup_test.go:1486-1616",
+        "name": "TestKimiToolDedupPreflightBeforeLossyBridge",
+        "start_line": 1486,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 1932,
+        "location": "kimi_tool_dedup_test.go:1618-1932",
+        "name": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+        "start_line": 1618,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 2022,
+        "location": "kimi_tool_dedup_test.go:1934-2022",
+        "name": "TestKimiToolDedupContainerAndWrapperValidation",
+        "start_line": 1934,
+        "status": "AUTHORED_UNRUN"
+      },
+      {
+        "end_line": 2342,
+        "location": "kimi_tool_dedup_test.go:2024-2342",
+        "name": "TestKimiToolDedupSharedBudgetBoundaries",
+        "start_line": 2024,
+        "status": "AUTHORED_UNRUN"
+      }
+    ],
+    "v3_budget_test_extended_location": "kimi_tool_dedup_test.go:2052-2101 (existing v3 extended subtest \"exact node and byte budgets via shared budget object\" preserved in v4; maxCanonBytes boundary at :2096)",
+    "v3_new_subtests_by_correction": {
+      "A": [
+        {
+          "location": "kimi_tool_dedup_test.go:1741-1765",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A direct beats namespace child even when direct occurs later physically"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1767-1784",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A direct before namespace child when direct physically first"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1786-1818",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A input additional_tools precede root additional_tools regardless of JSON key order"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1820-1861",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A mixed source priorities never interleave tool_search_output with additional_tools"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1863-1877",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A source priority outranks direct flag across priorities"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1879-1890",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A unequal canonical originals reject across source priorities"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1892-1931",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A standalone input namespace is plugin-only superset ranked below host sources"
+        }
+      ],
+      "B": [
+        {
+          "location": "kimi_tool_dedup_test.go:932-954",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture drains past retention cap without deadlock"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:956-964",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture exact small write no overflow"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:966-982",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture cleanup runs on panic before recover"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:984-1002",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture cleanup runs on runtime Goexit"
+        }
+      ],
+      "C": [
+        {
+          "location": "kimi_tool_dedup_test.go:1004-1048",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "oversize body rejection uses reduced fixed-key diagnostic without body scans"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1050-1123",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "large input history and content parts truncate within fixed tag allowlists"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1125-1181",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "bounded diagnostic redaction and inherited top_field_bytes boundary on success and conflict"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1143-1165",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/bounded diagnostic redaction and inherited top_field_bytes boundary on success and conflict",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "success path"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1167-1180",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/bounded diagnostic redaction and inherited top_field_bytes boundary on success and conflict",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "conflict path"
+        }
+      ],
+      "C_table_driven_cases": [
+        {
+          "cases_literal_location": "kimi_tool_dedup_test.go:1011-1011",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/oversize body rejection uses reduced fixed-key diagnostic without body scans",
+          "status": "AUTHORED_UNRUN",
+          "tRun_call_location": "kimi_tool_dedup_test.go:1020 (table-driven t.Run(tc.name, ...))",
+          "table_case_name": "above diag skip threshold below max body"
+        },
+        {
+          "cases_literal_location": "kimi_tool_dedup_test.go:1015-1015",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/oversize body rejection uses reduced fixed-key diagnostic without body scans",
+          "status": "AUTHORED_UNRUN",
+          "tRun_call_location": "kimi_tool_dedup_test.go:1020 (table-driven t.Run(tc.name, ...))",
+          "table_case_name": "above max body budget"
+        }
+      ],
+      "F": [
+        {
+          "location": "kimi_tool_dedup_test.go:603-615",
+          "parent_top_level_test": "TestKimiToolDedupToolSearchOutputCoverage",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "server tool_search_output manifest off empty envelope Body"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:616-631",
+          "parent_top_level_test": "TestKimiToolDedupToolSearchOutputCoverage",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "server tool_search_output manifest on non-empty envelope Body"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:702-712",
+          "parent_top_level_test": "TestKimiToolDedupNonKimiAndNonScopeByteIdentity",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "kimi no-op manifest off envelope empty and effective body identical"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:713-726",
+          "parent_top_level_test": "TestKimiToolDedupNonKimiAndNonScopeByteIdentity",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "kimi no-op manifest on envelope Body equals newBody"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1991-2009",
+          "parent_top_level_test": "TestKimiToolDedupContainerAndWrapperValidation",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "non leaf tool types manifest on envelope Body equals newBody"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:2010-2021",
+          "parent_top_level_test": "TestKimiToolDedupContainerAndWrapperValidation",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "non leaf tool types manifest off envelope empty and effective identical"
+        }
+      ]
+    },
+    "v4_new_named_subtests": [
+      {
+        "budget_stopping_explanation": "Exercises cap ktdDiagMaxTopKeys=128 at exact 128; top_field_bytes 64-entry retention cap sets top_field_bytes_capped=true and 64 entries independently (explained in subtest comment); scan itself does not truncate.",
+        "end_line": 1229,
+        "location": "kimi_tool_dedup_test.go:1196-1229",
+        "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 1196,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 top_keys_scanned exact limit 128 matches processed summary",
+        "t_run_line": 1196,
+        "target_counter": "top_keys_scanned"
+      },
+      {
+        "budget_stopping_explanation": "Stopped by top_keys scan cap ktdDiagMaxTopKeys=128 checked before increment; lookahead 129th key (>128 raw bytes) only sets top_keys_scan_truncated=true and is not processed (top_other_key_count stays 0, top_keys_scanned stays 128).",
+        "end_line": 1264,
+        "location": "kimi_tool_dedup_test.go:1231-1264",
+        "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 1231,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead",
+        "t_run_line": 1231,
+        "target_counter": "top_keys_scanned"
+      },
+      {
+        "budget_stopping_explanation": "Exercises cap ktdDiagMaxIncludeItems=256 at exact 256; not truncated; index 255 reasoning.encrypted_content processed so include_has_reasoning_encrypted_content=true agrees with full processed summary.",
+        "end_line": 1291,
+        "location": "kimi_tool_dedup_test.go:1266-1291",
+        "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 1266,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 include_scanned exact limit 256 includes last element",
+        "t_run_line": 1266,
+        "target_counter": "include_scanned"
+      },
+      {
+        "budget_stopping_explanation": "Stopped by include cap ktdDiagMaxIncludeItems=256 checked before increment; lookahead index 256 reasoning.encrypted_content only sets include_truncated=true and is not processed (include_scanned stays 256 and include_has_reasoning_encrypted_content stays false).",
+        "end_line": 1322,
+        "location": "kimi_tool_dedup_test.go:1293-1322",
+        "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 1293,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 include_scanned one over 257 stops at 256 and skips lookahead element",
+        "t_run_line": 1293,
+        "target_counter": "include_scanned"
+      },
+      {
+        "budget_stopping_explanation": "Exercises cap ktdDiagMaxInputItems=2048 at exact 2048; 1 part/item gives 2048 total parts < ktdDiagMaxTotalParts (8192) so parts_truncated=false; item_type_counts and role_counts sums equal input_items=2048.",
+        "end_line": 1363,
+        "location": "kimi_tool_dedup_test.go:1324-1363",
+        "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 1324,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 input_items exact limit 2048 matches item and role summaries",
+        "t_run_line": 1324,
+        "target_counter": "input_items"
+      },
+      {
+        "budget_stopping_explanation": "Stopped by input_items cap ktdDiagMaxInputItems=2048 checked before increment; lookahead item 2049 (agent_message/assistant) only sets input_items_truncated=true (and pre-side agent_message_pre_truncated=true without incrementing agent_message_pre_count); item_type_counts and role_counts sums stay 2048 matching input_items.",
+        "end_line": 1408,
+        "location": "kimi_tool_dedup_test.go:1365-1408",
+        "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+        "start_line": 1365,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries",
+        "t_run_line": 1365,
+        "target_counter": "input_items"
+      },
+      {
+        "budget_stopping_explanation": "At exact 32768 leaves across 8 arrays of 4096: no traversal budget stops collection (maxArrElems 4096 not exceeded per array, walkNodes <=32776 < 300000, walkRawBytes < 3*body < 32 MiB, maxBodyBytes 32 MiB not reached, input items 6 < 16384), so budgetExceeded=false; truncated=true comes solely from ktdManifestLimit=256 entry retention cap. Direct collector uses fresh newKtdBudget(); manifest uses independent fresh bPre/bPost.",
+        "end_line": 2282,
+        "location": "kimi_tool_dedup_test.go:2250-2282",
+        "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+        "start_line": 2250,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 manifest leaf total exact 32768 collector and manifest side fields",
+        "t_run_line": 2250,
+        "target_counter": "manifest leaf total (original_pre_plugin_total / post_plugin_total)"
+      },
+      {
+        "budget_stopping_explanation": "Stopped ONLY by maxTotalElem = ktdMaxTotalArrayElements (32768) checked before total increment on the 32769th lookahead leaf (8 arrays of 4096 + 7th input array of 1 keep maxArrElems unexceeded; walkNodes <=32776 < 300000; walkRawBytes < 3*body < 32 MiB; input items 7 < 16384); total stays 32768, budgetExceeded=true. Covers direct collector (fresh budgets per call) and manifest pre/post fields with over/exact mixed sides proving independent fresh per-side budgets.",
+        "end_line": 2318,
+        "location": "kimi_tool_dedup_test.go:2284-2318",
+        "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+        "start_line": 2284,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets",
+        "t_run_line": 2284,
+        "target_counter": "manifest leaf total (original_pre_plugin_total / post_plugin_total)"
+      },
+      {
+        "budget_stopping_explanation": "Uses established synthetic budget seam maxTotalElem=20 (< ktdManifestLimit=256 so 256-entry retention cap also isolated out) on fresh ktdBudget per call; exact 20 gives total=20, truncated=false, budgetExceeded=false; one-over 21 stopped only by maxTotalElem=20 giving total=20, truncated=true, budgetExceeded=true.",
+        "end_line": 2341,
+        "location": "kimi_tool_dedup_test.go:2320-2341",
+        "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+        "start_line": 2320,
+        "status": "AUTHORED_UNRUN",
+        "subtest": "v4 manifest leaf total synthetic maxTotalElem seam exact and one over",
+        "t_run_line": 2320,
+        "target_counter": "manifest leaf total (maxTotalElem synthetic seam)"
+      }
+    ],
+    "v4_new_named_subtests_count": 9,
+    "v5_source_and_tests_relation_to_v4_note": "kimi_tool_dedup_test.go and all test code are byte-identical to frozen v4 postimages; kimi_tool_dedup.go differs from v4 only in two full-line // comments at lines 303-304 (within 303-305) per supplement request3ae154c2 so preInSeen is explicitly internal; every non-comment line of kimi_tool_dedup.go is byte-identical to v4. All 15 top-level tests and all subtests remain AUTHORED_UNRUN."
+  },
+  "unchanged_vs_d86597d_paths": [
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+    "kimi400.go"
+  ],
+  "v3_corrections_A_F_B_C_D_E": {
+    "A": {
+      "authored_tests": [
+        {
+          "location": "kimi_tool_dedup_test.go:1741-1765",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A direct beats namespace child even when direct occurs later physically"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1767-1784",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A direct before namespace child when direct physically first"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1786-1818",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A input additional_tools precede root additional_tools regardless of JSON key order"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1820-1861",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A mixed source priorities never interleave tool_search_output with additional_tools"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1863-1877",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A source priority outranks direct flag across priorities"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1879-1890",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A unequal canonical originals reject across source priorities"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1892-1931",
+          "parent_top_level_test": "TestKimiToolDedupHostEmittedNameCollisionKeys",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "A standalone input namespace is plugin-only superset ranked below host sources"
+        }
+      ],
+      "priority": "P1",
+      "residual_limits": "Preflight before host tool_search flag known remains conservative on client tool_search_output; bare input namespace superset and nested-namespace 400 are plugin rules. All tests AUTHORED_UNRUN; source acceptance distinct from execution/HTTP/SSE/production acceptance.",
+      "semantics": "SourcePriority first, then direct declaration before namespace child within equal priority, then host leaf encounter order (host responses_tools.go:86-126,247,319-327,339-348). Bare input namespaces are plugin-only superset priority 3, never claimed as a host source. Wrappers preserved, only equivalent leaves removed, unequal originals 400 even across priorities.",
+      "status": "AUTHORED_UNRUN",
+      "title": "Semantic survivor order separated from bottom-up array mutation",
+      "what_changed_file_line": [
+        "kimi_tool_dedup.go:1057-1277 (ktdScanToolArrays: encounterSeq pre-order at :1151, bounded ForEach arrays and bounded input loop, bottom-up subJobs before ownJob per array)",
+        "kimi_tool_dedup.go:1262-1266 (sources: root tools p0 :1262, input additional_tools p1 :1263, root additional_tools p1 :1264, client tool_search_output p2 :1265, plugin-only input namespace superset p3 :1266)",
+        "kimi_tool_dedup.go:1338-1476 (keepMask precompute, sort.Slice precedence at :1389, origMap at :1408, canonPost at :1420, canonOrig at :1423, bottom-up rewrite :1433-1464)"
+      ]
+    },
+    "B": {
+      "authored_tests": [
+        {
+          "location": "kimi_tool_dedup_test.go:932-954",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture drains past retention cap without deadlock"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:956-964",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture exact small write no overflow"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:966-982",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture cleanup runs on panic before recover"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:984-1002",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "stderr capture cleanup runs on runtime Goexit"
+        }
+      ],
+      "priority": "P2",
+      "residual_limits": "4097-leaf existing budget test writes ~85 KB (static lower bound 84775 B for 3 arrays) now under continuous drain. Regression subtests are AUTHORED_UNRUN.",
+      "status": "AUTHORED_UNRUN",
+      "title": "Bounded continuous stderr draining with pre-installed cleanup and overflow failure",
+      "what_changed_file_line": [
+        "kimi_tool_dedup_test.go:81-142 (ktdCaptureStderrResult: reader started before fn; bounded retained bytes; overflow flag while continuing drain; sync.Once cleanup restoring stderr, closing write end, joining reader, closing read end; defer cleanup before fn)",
+        "kimi_tool_dedup_test.go:146-154 (ktdCaptureStderr 4 MiB cap; t.Fatalf on overflow)"
+      ]
+    },
+    "C": {
+      "additional_budget_test_evidence": "kimi_tool_dedup_test.go:2052-2101 (maxCanonBytes boundary at :2096)",
+      "authored_literal_nested_tests": [
+        {
+          "location": "kimi_tool_dedup_test.go:1143-1165",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/bounded diagnostic redaction and inherited top_field_bytes boundary on success and conflict",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "success path"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1167-1180",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/bounded diagnostic redaction and inherited top_field_bytes boundary on success and conflict",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "conflict path"
+        }
+      ],
+      "authored_table_driven_cases": [
+        {
+          "cases_literal_location": "kimi_tool_dedup_test.go:1011-1011",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/oversize body rejection uses reduced fixed-key diagnostic without body scans",
+          "status": "AUTHORED_UNRUN",
+          "tRun_call_location": "kimi_tool_dedup_test.go:1020 (table-driven t.Run(tc.name, ...))",
+          "table_case_name": "above diag skip threshold below max body"
+        },
+        {
+          "cases_literal_location": "kimi_tool_dedup_test.go:1015-1015",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts/oversize body rejection uses reduced fixed-key diagnostic without body scans",
+          "status": "AUTHORED_UNRUN",
+          "tRun_call_location": "kimi_tool_dedup_test.go:1020 (table-driven t.Run(tc.name, ...))",
+          "table_case_name": "above max body budget"
+        }
+      ],
+      "authored_tests": [
+        {
+          "location": "kimi_tool_dedup_test.go:1004-1048",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "oversize body rejection uses reduced fixed-key diagnostic without body scans"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1050-1123",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "large input history and content parts truncate within fixed tag allowlists"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1125-1181",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "bounded diagnostic redaction and inherited top_field_bytes boundary on success and conflict"
+        }
+      ],
+      "limits_and_guarantees": {
+        "diag_max_body_bytes": "ktdDiagMaxBodyBytes = 4 MiB (4194304 B): len==0 or len>4 MiB pre/post bodies skip all body scans and emit reduced fixed-key maps/counters.",
+        "diagnostic_limits": "ktdDiagMaxInputItems=2048 per body; ktdDiagMaxPartsPerItem=128 per item content/output array; ktdDiagMaxTotalParts=8192 shared content+output part cap per body; ktdDiagMaxIncludeItems=256; ktdDiagMaxTopKeys=128 visited root keys; ktdDiagMaxTopFieldEntries=64 emitted top_field_bytes entries; ktdDiagMaxTopKeyRawBytes=128 raw bytes before key.String(); ktdDiagMaxPairHashes=512 per hash map; ktdDiagMaxPairHashBytes=1 MiB (1048576 B) call_id raw bytes hashed per body; ktdDiagMaxCallIDRawBytes=4096 raw bytes before call_id.String(); ktdDiagMaxTagRawBytes=4096 raw bytes before tag .String().",
+        "ktdBudget_per_pass_limits": "ktdBudget (kimi_tool_dedup.go:172-188) maxDepth=64, maxNodes=300000 tokens, maxBytes=32 MiB raw input object bytes (b.bytes=sum len(raw)), maxCanonBytes=32 MiB canonical output bytes (b.canonBytes=sum len(canon)), maxBodyBytes=32 MiB, maxInputItems=16384, maxArrElems=4096 per tool array, maxTotalElem=32768, maxNameBytes=2048. Fresh newKtdBudget per pass for preflight, Stage 2, and manifest pre and post separately; budgets never shared or pooled, so NO cumulative request budget is claimed.",
+        "legacy_logger_bypassed": "Hook never calls kimi400.go emitKimi400Manifest: avoids its unbounded input/content/output/call-ID scans, unbounded seqHashes materialization, and double tools walk (tools_total/tools_entries plus tool_dedup) including on body-size rejection main.go:423. Avoided broad logger redesign; kimi400.go and main.go unchanged.",
+        "privacy_boundary_narrowed": "Whole-manifest structural redaction applies ONLY to tool_dedup (fixed-literal paths, numeric indices, canonical_ok, sha256_16 digests, exact 19/5 keys). Inherited top_field_bytes on non-oversize bodies exposes schema-shaped root key names matching k400SafeKeyRe (^[a-zA-Z_][a-zA-Z0-9_.-]{0,40}$) up to 64 entries with byte lengths only and never values; non-matching key names counted only in top_other_key_count. Oversize path leaves top_field_bytes {} with zero scans.",
+        "recover_truthfulness": "recover() only recovers panics on the calling goroutine. It NEVER guarantees CPU bounds, allocation bounds, forward progress, or synchronous stderr I/O completion (a blocked OS pipe consumer can block write(2)). CPU/allocation/retention bounds come from structural caps above; marshaled diagnostic is finite (~<256 KiB max normal, <32 KiB oversize reduced).",
+        "tool_dedup_manifest_limits": "ktdManifestLimit=256 entries per side; ktdCollectManifestLeavesBudgeted caps maxBodyBytes, maxArrElems=4096 per array, maxInputItems=16384, walkNodes<=maxNodes (300000), walkRawBytes<=maxBytes (32 MiB), total<=maxTotalElem (32768), ktdMaxNameRawBytes=16384 raw bytes before .String(), emitted name maxNameBytes=2048."
+      },
+      "priority": "P2",
+      "residual_limits": "top_field_bytes key names on <=4 MiB bodies are an explicitly disclosed inherited surface required by uneditable kimi400_test.go:669-672 (outside 9-path edit scope). recover does not bound OS pipe write latency. All AUTHORED_UNRUN.",
+      "status": "AUTHORED_UNRUN",
+      "title": "Complete bounded diagnostic hook path with explicit per-pass limits and narrowed truthful privacy/recover claims",
+      "what_changed_file_line": [
+        "kimi_tool_dedup.go:250-255 (safeEmitKimi400Manifest calls emitKtdBoundedManifest only; hook call sites main.go:423,463,473; legacy emitKimi400Manifest in unchanged kimi400.go now uncalled by hook)",
+        "kimi_tool_dedup.go:299-589 (emitKtdBoundedManifest: skip flags at :300, top_field_bytes ForEach at :339, fixed 36 keys at :548, stderr write at :587)",
+        "kimi_tool_dedup.go:1498-1714 (ForEach-only bounded tool_dedup leaf walk)",
+        "kimi_tool_dedup.go:1716-1777 (ktdToolDedupManifest and ktdToolDedupManifestWithLimit with independent fresh bPre/bPost budgets and exact 19 keys)",
+        "kimi_tool_dedup.go:824-857 (raw input b.bytes at :825 vs canonical output b.canonBytes at :852, maxCanonBytes enforced)",
+        "kimi_tool_dedup.go:172-188 (ktdBudget fields maxBodyBytes, maxInputItems, maxArrElems, maxCanonBytes and counters)",
+        "kimi_tool_dedup_test.go:2052-2101 (extended existing budget subtest: bAcc/bCanon raw vs canonical byte assertions; maxCanonBytes at :2096)"
+      ]
+    },
+    "D": {
+      "authored_tests": "Hosted workflow guard assertions (AUTHORED_UNRUN); local in-memory Python logic simulation passed.",
+      "guard_contract": {
+        "baseline_final_agreement": "baseline allowed_staged_fixture_paths, staged_fixture_sha256 keys and host_untracked_after_staging all equal the same sorted two paths and baseline head/tree equal pins. Each fixture hash matches observed host file, baseline pin, manifest source_file_sha256 and current src source file hash.",
+        "host_checks": "HEAD == HOST_COMMIT 451fa226b3e6b1e7eb3def52e75604b898d5d44a and tree == HOST_TREE 74e1e49023e1a3dc96a4872d0f58262c936e887f; whole worktree tracked diff vs HEAD, unstaged diff, staged/index diff all empty; native test sha256 equals baseline and HEAD blob sha256 and guard-test-before.sha sidecar; complete including-ignored untracked set equals EXACTLY the two permitted staged-in-as-untracked fixture paths relative to cpa-host (internal/pluginhost/zz_kap_ktd_schema_probe_test.go and internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go).",
+        "local_in_memory_simulation": "In-memory simulation of guard Python (mocked subprocess/open/os, zero git exec, zero disk writes) passed 6 scenarios: clean pass; both repos dirty recorded together and exit 1; src git rc=128 failures with host_ok still true; tampered baseline allowed list rejected; tampered fixture hash rejected; extra host untracked rejected. Hosted workflow execution itself remains AUTHORED_UNRUN.",
+        "recording_and_failure_semantics": "All git rc recorded with GIT_OPTIONAL_LOCKS=0; per-check safe() wrappers catch errors without stopping other checks; src and host collected independently. Full identities/deltas/hashes/errors recorded in evidence/post-test-integrity.json written before sys.exit(1) on any failure even after failed tests (if: always()).",
+        "src_checks": "HEAD == EXPECTED_HEAD, tree == EXPECTED_TREE, tracked diff vs HEAD, unstaged diff, staged/index diff all empty; including-ignored untracked set (union of ls-files --others --exclude-standard and --others --ignored --exclude-standard) == []; all source_file_sha256 entries (11 files) from candidate/evidence-manifest.json hashed in src with zero mismatches."
+      },
+      "priority": "P2",
+      "residual_limits": "Guard verifies repository/worktree/hash integrity at guard time, not test correctness. Hosted execution unrun and unauthorized.",
+      "status": "AUTHORED_UNRUN (hosted); local logic simulation only",
+      "title": "Final source/host integrity guard strengthened with baseline/final agreement and independent dual-checkout collection",
+      "what_changed_file_line": [
+        ".github/workflows/qualify-tool-dedup.yml:628-769 (host_stage baseline pins and staging-baseline.json)",
+        ".github/workflows/qualify-tool-dedup.yml:904-1149 (final_integrity always() guard step)",
+        ".github/workflows/qualify-tool-dedup.yml:1166 (outcome summary keys include FINAL with O_FINAL env)"
+      ]
+    },
+    "E": {
+      "authored_tests": "Hosted admission assertions (AUTHORED_UNRUN); zero git object/index/ref/commit operations performed.",
+      "contract": "Prospective qualified candidate is an exact-tree SOLE child of 60416bf6cfaa8f08d052b7cc13adb1d7b3e1d757 (base tree f3cffcfc83350f9b464c896e04177db322bed434, tree == fully accepted candidate tree). Frozen d86597d8747c2e16c1316480f87b5a3604fdbc5c and history preserved. A normal descendant commit over frozen d86597d has HEAD^ == d86597d != 60416bf6 and fails admission (explicit test HEAD^ = BASE_PARENT_COMMIT and EXPECTED_HEAD != d86597d). Dirty candidate postimages have no commit and no git tree; v2 also had none. Later local object construction binding the fully accepted candidate tree requires a NEW explicit construction grant before publication/execution. No execution route selected or authorized.",
+      "priority": "contract (future object/admission, source-only decision)",
+      "residual_limits": "Dirty candidate postimages have no commit/tree (historical dirty v2/v3/v4 postimages likewise had none); admission runtime behavior unrun.",
+      "status": "AUTHORED_UNRUN",
+      "title": "Direct-base sole-child admission of 60416bf6; d86597d descendants rejected; separate construction grant",
+      "what_changed_file_line": [
+        ".github/workflows/qualify-tool-dedup.yml:3-45 (header comments: E admission contract, ci.yml branch-only trigger accuracy, .so rename SHA256 vs binding note)",
+        ".github/workflows/qualify-tool-dedup.yml:50-57 (inputs expected_head and expected_tree descriptions)",
+        ".github/workflows/qualify-tool-dedup.yml:107-146 (job 1 admission checks and admission.json fields)",
+        ".github/workflows/qualify-tool-dedup.yml:532-567 (job 2 admission checks and admission.json fields)"
+      ]
+    },
+    "F": {
+      "authored_tests": [
+        {
+          "location": "kimi_tool_dedup_test.go:603-615",
+          "parent_top_level_test": "TestKimiToolDedupToolSearchOutputCoverage",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "server tool_search_output manifest off empty envelope Body"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:616-631",
+          "parent_top_level_test": "TestKimiToolDedupToolSearchOutputCoverage",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "server tool_search_output manifest on non-empty envelope Body"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:702-712",
+          "parent_top_level_test": "TestKimiToolDedupNonKimiAndNonScopeByteIdentity",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "kimi no-op manifest off envelope empty and effective body identical"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:713-726",
+          "parent_top_level_test": "TestKimiToolDedupNonKimiAndNonScopeByteIdentity",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "kimi no-op manifest on envelope Body equals newBody"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1991-2009",
+          "parent_top_level_test": "TestKimiToolDedupContainerAndWrapperValidation",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "non leaf tool types manifest on envelope Body equals newBody"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:2010-2021",
+          "parent_top_level_test": "TestKimiToolDedupContainerAndWrapperValidation",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "non leaf tool types manifest off envelope empty and effective identical"
+        }
+      ],
+      "priority": "P2",
+      "production_unchanged_file_line": "main.go:475-480 (main.go:477 manifest on Body=newBody; main.go:479 manifest off Body empty)",
+      "residual_limits": "Asserts no Terminate and effective request byte identity (original when Body empty, else Body), plus manifest on/off envelope body assertions separately. All AUTHORED_UNRUN.",
+      "status": "AUTHORED_UNRUN",
+      "title": "No-op fixture envelope expectations corrected; production envelope unchanged",
+      "what_changed_file_line": [
+        "kimi_tool_dedup_test.go:156-161 (ktdEffectiveRequestBody helper)",
+        "kimi_tool_dedup_test.go:603-631 (server tool_search_output manifest off vs on)",
+        "kimi_tool_dedup_test.go:702-726 (Kimi no-op manifest off vs on)",
+        "kimi_tool_dedup_test.go:1991-2021 (non-leaf web_search manifest on vs off)"
+      ]
+    }
+  },
+  "v3_corrections_A_F_B_C_D_E_preservation_note": "All v3 A/F/B/D/E (and C budget/privacy/stderr) contracts, fixtures and tests are preserved in v4 with refreshed file:line locations; status remains AUTHORED_UNRUN (never executed locally in v4).",
+  "v4_changed_paths_vs_v3_postimages_expected_4": [
+    "SOURCE-PACKET.md",
+    "kimi_tool_dedup.go",
+    "kimi_tool_dedup_test.go",
+    "release-candidate/candidate-packet.json"
+  ],
+  "v4_correction_matrix_summary_rows": [
+    {
+      "finding": "1",
+      "new_named_subtests": [],
+      "primary_file_line": "kimi_tool_dedup.go:549-584",
+      "status": "AUTHORED_UNRUN"
+    },
+    {
+      "finding": "2",
+      "new_named_subtests": [],
+      "primary_file_line": "kimi_tool_dedup.go:539",
+      "status": "AUTHORED_UNRUN"
+    },
+    {
+      "finding": "3",
+      "new_named_subtests": [
+        "v4 top_keys_scanned exact limit 128 matches processed summary (kimi_tool_dedup_test.go:1196-1229)",
+        "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead (kimi_tool_dedup_test.go:1231-1264)",
+        "v4 include_scanned exact limit 256 includes last element (kimi_tool_dedup_test.go:1266-1291)",
+        "v4 include_scanned one over 257 stops at 256 and skips lookahead element (kimi_tool_dedup_test.go:1293-1322)",
+        "v4 input_items exact limit 2048 matches item and role summaries (kimi_tool_dedup_test.go:1324-1363)",
+        "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries (kimi_tool_dedup_test.go:1365-1408)",
+        "v4 manifest leaf total exact 32768 collector and manifest side fields (kimi_tool_dedup_test.go:2250-2282)",
+        "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets (kimi_tool_dedup_test.go:2284-2318)",
+        "v4 manifest leaf total synthetic maxTotalElem seam exact and one over (kimi_tool_dedup_test.go:2320-2341)"
+      ],
+      "primary_file_line": {
+        "include_scanned": "kimi_tool_dedup.go:369-373",
+        "input_items": "kimi_tool_dedup.go:387-391",
+        "leaf_total_return": "kimi_tool_dedup.go:1713",
+        "manifest_leaf_total": "kimi_tool_dedup.go:1637-1640",
+        "preInSeen_agent_message_pre": "kimi_tool_dedup.go:509-521",
+        "top_keys_scanned": "kimi_tool_dedup.go:340-344"
+      },
+      "status": "AUTHORED_UNRUN"
+    },
+    {
+      "finding": "4",
+      "new_named_subtests": [
+        "v4 top_keys_scanned exact limit 128 matches processed summary (kimi_tool_dedup_test.go:1196-1229)",
+        "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead (kimi_tool_dedup_test.go:1231-1264)",
+        "v4 include_scanned exact limit 256 includes last element (kimi_tool_dedup_test.go:1266-1291)",
+        "v4 include_scanned one over 257 stops at 256 and skips lookahead element (kimi_tool_dedup_test.go:1293-1322)",
+        "v4 input_items exact limit 2048 matches item and role summaries (kimi_tool_dedup_test.go:1324-1363)",
+        "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries (kimi_tool_dedup_test.go:1365-1408)",
+        "v4 manifest leaf total exact 32768 collector and manifest side fields (kimi_tool_dedup_test.go:2250-2282)",
+        "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets (kimi_tool_dedup_test.go:2284-2318)",
+        "v4 manifest leaf total synthetic maxTotalElem seam exact and one over (kimi_tool_dedup_test.go:2320-2341)"
+      ],
+      "primary_file_line": {
+        "TestKimiToolDedupManifestPrivacyAndCounts": "kimi_tool_dedup_test.go:820-1409",
+        "TestKimiToolDedupSharedBudgetBoundaries": "kimi_tool_dedup_test.go:2024-2342",
+        "v4_subtests_lines": {
+          "v4 include_scanned exact limit 256 includes last element": "kimi_tool_dedup_test.go:1266-1291",
+          "v4 include_scanned one over 257 stops at 256 and skips lookahead element": "kimi_tool_dedup_test.go:1293-1322",
+          "v4 input_items exact limit 2048 matches item and role summaries": "kimi_tool_dedup_test.go:1324-1363",
+          "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries": "kimi_tool_dedup_test.go:1365-1408",
+          "v4 manifest leaf total exact 32768 collector and manifest side fields": "kimi_tool_dedup_test.go:2250-2282",
+          "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets": "kimi_tool_dedup_test.go:2284-2318",
+          "v4 manifest leaf total synthetic maxTotalElem seam exact and one over": "kimi_tool_dedup_test.go:2320-2341",
+          "v4 top_keys_scanned exact limit 128 matches processed summary": "kimi_tool_dedup_test.go:1196-1229",
+          "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead": "kimi_tool_dedup_test.go:1231-1264"
+        }
+      },
+      "status": "AUTHORED_UNRUN"
+    },
+    {
+      "finding": "5",
+      "new_named_subtests": [],
+      "primary_file_line": {
+        "SOURCE-PACKET.md": "Section 5 Finding 5 and Section 11.4 (exact SOURCE-PACKET.md line numbers recorded in Level 4 receipt)",
+        "candidate-packet.json": "candidate-packet.json:449 (per_finding_disposition_summary[\"5\"]) and candidate-packet.json:82 (fakewire_fixture_provenance_by_baseline)"
+      },
+      "status": "SOURCE/PACKET CHECKED; related tests AUTHORED_UNRUN"
+    },
+    {
+      "finding": "6",
+      "new_named_subtests": [],
+      "primary_file_line": {
+        "SOURCE-PACKET.md": "Section 10 (.so binding accuracy; exact SOURCE-PACKET.md line number recorded in Level 4 receipt)",
+        "candidate-packet.json": "candidate-packet.json:231 (non_carryover_rule), retained rename key at candidate-packet.json:238 (renaming_so_carries_over_filename_catalog_or_qualification_binding)"
+      },
+      "status": "SOURCE/PACKET CHECKED; related tests AUTHORED_UNRUN"
+    },
+    {
+      "finding": "7",
+      "new_named_subtests": [],
+      "primary_file_line": {
+        "SOURCE-PACKET.md": "Sections 2, 3, 12, 13, 14 (exact SOURCE-PACKET.md line numbers recorded in Level 4 receipt)",
+        "candidate-packet.json": "candidate-packet.json:634 (source_file_sha256 Level 0 only), candidate-packet.json:1747 (v4_custody_amendment historical key retained; current v5 custody in Level 4 receipt), candidate-packet.json:1442 (v4_corrections_1_to_7_matrix)"
+      },
+      "status": "SOURCE/PACKET CHECKED; related tests AUTHORED_UNRUN"
+    }
+  ],
+  "v4_corrections_1_to_7_matrix": {
+    "1": {
+      "analogous_damage_source_inspection": {
+        "double_comma_outside_strings_after": 0,
+        "double_semicolon_outside_strings_after": 0,
+        "files_inspected": [
+          "kimi_tool_dedup.go",
+          "kimi_tool_dedup_test.go",
+          "kimi400.go",
+          "main.go"
+        ],
+        "literal_alignment_model_runs_checked": {
+          "kimi_tool_dedup.go_mismatches_after": 0,
+          "kimi_tool_dedup.go_runs": 10,
+          "kimi_tool_dedup_test.go_mismatches_after": 0,
+          "kimi_tool_dedup_test.go_runs": 17
+        },
+        "method": "Pure-Python lexical source inspection only (zero compiler, zero gofmt including -l/-d, zero build/vet/lint).",
+        "nonwhitespace_token_diff_v3_to_v4_kimi_tool_dedup_go": "Code-token diff between v3 and current v5 kimi_tool_dedup.go (non-comment tokens) is unchanged from the verified v3->v4 code-token diff because the v5 edit touches only // full-line comments at 303-304: intended counter check-before-increment changes across five source blocks (four exposed processed counts: topKeysScanned/top_keys_scanned, includeScanned/include_scanned, inputItems/input_items, manifest leaf total; plus internal preInSeen scan counter), together with []ktdToolDedupStats{stats} argument wrap and removal of 36 extra comma tokens. preInSeen is internal per kimi_tool_dedup.go:509-510 and is now also explicitly labeled internal in the corrected comment at kimi_tool_dedup.go:303-305 per supplement request3ae154c2.",
+        "note": "Source inspection only; formatting not verified by gofmt (hosted gofmt_step remains AUTHORED_UNRUN).",
+        "unbalanced_braces_parens_brackets_after": 0
+      },
+      "file_line": "kimi_tool_dedup.go:549-584",
+      "finding_source": "Chief full v3 review item 1 (and Advisor CHANGES_REQUESTED rereview msg_5d4a9b886e60 context)",
+      "map_literal_range": "kimi_tool_dedup.go:548-585",
+      "new_named_subtests": [],
+      "pairing_map_range": "kimi_tool_dedup.go:540-547",
+      "test_status": "AUTHORED_UNRUN",
+      "title": "Remove 36 doubled trailing commas in manifest map and inspect changed Go source for analogous editing damage",
+      "verification_method": "Existing ktdAssertBoundedManifestEnvelope (36-key assertion) statically preserved; offline token/damage/alignment checks run; no tests executed.",
+      "what_changed": "Removed all 36 doubled trailing commas (v3 had ,, on 36 entries at v3 lines 545-580) in outer diagnostic m map so each entry has exactly one trailing comma and gofmt-model-aligned columns; realigned pairingObj (pair_truncated alignment and general column alignment) and 7 whitespace-only misaligned map literal lines in test file via offline alignment model (non-whitespace token sequence proven identical before/after alignment pass)."
+    },
+    "2": {
+      "file_line": "kimi_tool_dedup.go:539",
+      "finding_source": "Chief full v3 review item 2",
+      "helper_file_line": "kimi_tool_dedup.go:1716-1777",
+      "manual_type_arity_source_check": "Third parameter type []ktdToolDedupStats at signature matches composite literal []ktdToolDedupStats{stats} of element type ktdToolDedupStats matching local stats variable parameter type of emitKtdBoundedManifest; 4 arguments total matching 4 parameters; len(extra)>0 sets stats=extra[0] preserving original stats semantics. Source-only inspection, no compiler run.",
+      "new_named_subtests": [],
+      "signature_file_line": "kimi_tool_dedup.go:1726",
+      "test_status": "AUTHORED_UNRUN",
+      "title": "Satisfy ktdToolDedupManifestWithLimit third argument []ktdToolDedupStats while retaining stats",
+      "what_changed": "Line 539 now passes []ktdToolDedupStats{stats} instead of bare stats to ktdToolDedupManifestWithLimit(preOriginalBody, postBody []byte, extra []ktdToolDedupStats, maxBodyBytes int) (signature at :1726, where extra[0] is assigned to stats at :1728..). Helper and all other callers preserved unchanged."
+    },
+    "3": {
+      "file_line": {
+        "include_scanned": "kimi_tool_dedup.go:369-373",
+        "input_items": "kimi_tool_dedup.go:387-391",
+        "leaf_total_return": "kimi_tool_dedup.go:1713",
+        "manifest_leaf_total": "kimi_tool_dedup.go:1637-1640",
+        "preInSeen_agent_message_pre": "kimi_tool_dedup.go:509-521",
+        "top_keys_scanned": "kimi_tool_dedup.go:340-344"
+      },
+      "finding_source": "Chief full v3 review item 3 including Advisor independently confirmed manifest leaf-total extension",
+      "internal_counters_identified_internal_without_new_guarantee": {
+        "arrSeen_in_walkArray": "lines [1080, 1083, 1084, 1563, 1565, 1566, 1567] in ktdCollectManifestLeavesBudgeted kimi_tool_dedup.go:1498-1714 — internal per-array index/cap guard.",
+        "inputSeen_in_walkArray_input_loop": "lines [1186, 1190, 1669, 1671] — internal input item index/traversal budget cursor (input item index i used for manifest path only on retained entries).",
+        "ktdBudget_fields": "kimi_tool_dedup.go:172-188 (nodes, bytes, canonBytes, inputItems, arrElems are internal traversal/decode budget counters; b.arrElems lines [1094, 1095], b.inputItems lines [1191, 1192] in ktdScanToolArrays kimi_tool_dedup.go:1057-1277)",
+        "note": "Internal counters retain their existing traversal-budget semantics; no new exposed guarantee invented for them.",
+        "partIdx_and_itemPartsTotal": "partIdx lines [398, 400, 415, 417] in emitKtdBoundedManifest kimi_tool_dedup.go:299-589 — internal per-item part loop cursors; parts_truncated is flag-only."
+      },
+      "new_named_subtests": [
+        {
+          "location": "kimi_tool_dedup_test.go:1196-1229",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 top_keys_scanned exact limit 128 matches processed summary"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1231-1264",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1266-1291",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 include_scanned exact limit 256 includes last element"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1293-1322",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 include_scanned one over 257 stops at 256 and skips lookahead element"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1324-1363",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 input_items exact limit 2048 matches item and role summaries"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:1365-1408",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:2250-2282",
+          "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 manifest leaf total exact 32768 collector and manifest side fields"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:2284-2318",
+          "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets"
+        },
+        {
+          "location": "kimi_tool_dedup_test.go:2320-2341",
+          "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 manifest leaf total synthetic maxTotalElem seam exact and one over"
+        }
+      ],
+      "preserved_bounds": "All traversal/body/raw/canonical/node/name/pair/part bounds and 19-key tool_dedup object and independent side budgets preserved.",
+      "test_status": "AUTHORED_UNRUN",
+      "title": "Diagnostic processed-count semantics: check each exposed cap before incrementing; lookahead sets truncation flag without inflating count",
+      "what_changed": "All four exposed counters (top_keys_scanned<=128, include_scanned<=256, input_items<=2048, manifest leaf total<=maxTotalElem) now check cap before incrementing; encountering an additional lookahead item sets truncation flag (or stopBudget for leaf total) and returns false without incrementing processed count or inspecting/counting the extra item in summaries. preInSeen internal pre-input scan counter also checks before incrementing so agent_message_pre_count never counts unprocessed lookahead. item_type_counts and role_counts sums now equal input_items at and beyond cap."
+    },
+    "4": {
+      "existing_fixtures_preserved": "Existing cap, privacy, no-op envelope, strict .9/422-first, stderr-drain, canonical, and conflict fixtures preserved unchanged in source (verified by token/line checks; only surrounding insertion and whitespace-only alignment touch test file).",
+      "file_line": {
+        "TestKimiToolDedupManifestPrivacyAndCounts": "kimi_tool_dedup_test.go:820-1409",
+        "TestKimiToolDedupSharedBudgetBoundaries": "kimi_tool_dedup_test.go:2024-2342",
+        "v4_subtests_lines": {
+          "v4 include_scanned exact limit 256 includes last element": "kimi_tool_dedup_test.go:1266-1291",
+          "v4 include_scanned one over 257 stops at 256 and skips lookahead element": "kimi_tool_dedup_test.go:1293-1322",
+          "v4 input_items exact limit 2048 matches item and role summaries": "kimi_tool_dedup_test.go:1324-1363",
+          "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries": "kimi_tool_dedup_test.go:1365-1408",
+          "v4 manifest leaf total exact 32768 collector and manifest side fields": "kimi_tool_dedup_test.go:2250-2282",
+          "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets": "kimi_tool_dedup_test.go:2284-2318",
+          "v4 manifest leaf total synthetic maxTotalElem seam exact and one over": "kimi_tool_dedup_test.go:2320-2341",
+          "v4 top_keys_scanned exact limit 128 matches processed summary": "kimi_tool_dedup_test.go:1196-1229",
+          "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead": "kimi_tool_dedup_test.go:1231-1264"
+        }
+      },
+      "finding_source": "Chief full v3 review item 4",
+      "new_named_subtests": [
+        {
+          "budget_stopping_explanation": "Exercises cap ktdDiagMaxTopKeys=128 at exact 128; top_field_bytes 64-entry retention cap sets top_field_bytes_capped=true and 64 entries independently (explained in subtest comment); scan itself does not truncate.",
+          "end_line": 1229,
+          "location": "kimi_tool_dedup_test.go:1196-1229",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "start_line": 1196,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 top_keys_scanned exact limit 128 matches processed summary",
+          "t_run_line": 1196,
+          "target_counter": "top_keys_scanned"
+        },
+        {
+          "budget_stopping_explanation": "Stopped by top_keys scan cap ktdDiagMaxTopKeys=128 checked before increment; lookahead 129th key (>128 raw bytes) only sets top_keys_scan_truncated=true and is not processed (top_other_key_count stays 0, top_keys_scanned stays 128).",
+          "end_line": 1264,
+          "location": "kimi_tool_dedup_test.go:1231-1264",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "start_line": 1231,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 top_keys_scanned one over 129 stops at 128 and skips lookahead",
+          "t_run_line": 1231,
+          "target_counter": "top_keys_scanned"
+        },
+        {
+          "budget_stopping_explanation": "Exercises cap ktdDiagMaxIncludeItems=256 at exact 256; not truncated; index 255 reasoning.encrypted_content processed so include_has_reasoning_encrypted_content=true agrees with full processed summary.",
+          "end_line": 1291,
+          "location": "kimi_tool_dedup_test.go:1266-1291",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "start_line": 1266,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 include_scanned exact limit 256 includes last element",
+          "t_run_line": 1266,
+          "target_counter": "include_scanned"
+        },
+        {
+          "budget_stopping_explanation": "Stopped by include cap ktdDiagMaxIncludeItems=256 checked before increment; lookahead index 256 reasoning.encrypted_content only sets include_truncated=true and is not processed (include_scanned stays 256 and include_has_reasoning_encrypted_content stays false).",
+          "end_line": 1322,
+          "location": "kimi_tool_dedup_test.go:1293-1322",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "start_line": 1293,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 include_scanned one over 257 stops at 256 and skips lookahead element",
+          "t_run_line": 1293,
+          "target_counter": "include_scanned"
+        },
+        {
+          "budget_stopping_explanation": "Exercises cap ktdDiagMaxInputItems=2048 at exact 2048; 1 part/item gives 2048 total parts < ktdDiagMaxTotalParts (8192) so parts_truncated=false; item_type_counts and role_counts sums equal input_items=2048.",
+          "end_line": 1363,
+          "location": "kimi_tool_dedup_test.go:1324-1363",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "start_line": 1324,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 input_items exact limit 2048 matches item and role summaries",
+          "t_run_line": 1324,
+          "target_counter": "input_items"
+        },
+        {
+          "budget_stopping_explanation": "Stopped by input_items cap ktdDiagMaxInputItems=2048 checked before increment; lookahead item 2049 (agent_message/assistant) only sets input_items_truncated=true (and pre-side agent_message_pre_truncated=true without incrementing agent_message_pre_count); item_type_counts and role_counts sums stay 2048 matching input_items.",
+          "end_line": 1408,
+          "location": "kimi_tool_dedup_test.go:1365-1408",
+          "parent_top_level_test": "TestKimiToolDedupManifestPrivacyAndCounts",
+          "start_line": 1365,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 input_items one over 2049 stops at 2048 and skips lookahead summaries",
+          "t_run_line": 1365,
+          "target_counter": "input_items"
+        },
+        {
+          "budget_stopping_explanation": "At exact 32768 leaves across 8 arrays of 4096: no traversal budget stops collection (maxArrElems 4096 not exceeded per array, walkNodes <=32776 < 300000, walkRawBytes < 3*body < 32 MiB, maxBodyBytes 32 MiB not reached, input items 6 < 16384), so budgetExceeded=false; truncated=true comes solely from ktdManifestLimit=256 entry retention cap. Direct collector uses fresh newKtdBudget(); manifest uses independent fresh bPre/bPost.",
+          "end_line": 2282,
+          "location": "kimi_tool_dedup_test.go:2250-2282",
+          "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+          "start_line": 2250,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 manifest leaf total exact 32768 collector and manifest side fields",
+          "t_run_line": 2250,
+          "target_counter": "manifest leaf total (original_pre_plugin_total / post_plugin_total)"
+        },
+        {
+          "budget_stopping_explanation": "Stopped ONLY by maxTotalElem = ktdMaxTotalArrayElements (32768) checked before total increment on the 32769th lookahead leaf (8 arrays of 4096 + 7th input array of 1 keep maxArrElems unexceeded; walkNodes <=32776 < 300000; walkRawBytes < 3*body < 32 MiB; input items 7 < 16384); total stays 32768, budgetExceeded=true. Covers direct collector (fresh budgets per call) and manifest pre/post fields with over/exact mixed sides proving independent fresh per-side budgets.",
+          "end_line": 2318,
+          "location": "kimi_tool_dedup_test.go:2284-2318",
+          "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+          "start_line": 2284,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 manifest leaf total one over 32769 stops at 32768 with independent side budgets",
+          "t_run_line": 2284,
+          "target_counter": "manifest leaf total (original_pre_plugin_total / post_plugin_total)"
+        },
+        {
+          "budget_stopping_explanation": "Uses established synthetic budget seam maxTotalElem=20 (< ktdManifestLimit=256 so 256-entry retention cap also isolated out) on fresh ktdBudget per call; exact 20 gives total=20, truncated=false, budgetExceeded=false; one-over 21 stopped only by maxTotalElem=20 giving total=20, truncated=true, budgetExceeded=true.",
+          "end_line": 2341,
+          "location": "kimi_tool_dedup_test.go:2320-2341",
+          "parent_top_level_test": "TestKimiToolDedupSharedBudgetBoundaries",
+          "start_line": 2320,
+          "status": "AUTHORED_UNRUN",
+          "subtest": "v4 manifest leaf total synthetic maxTotalElem seam exact and one over",
+          "t_run_line": 2320,
+          "target_counter": "manifest leaf total (maxTotalElem synthetic seam)"
+        }
+      ],
+      "subtest_placement": "6 literal named t.Run subtests inside TestKimiToolDedupManifestPrivacyAndCounts and 3 literal named t.Run subtests inside TestKimiToolDedupSharedBudgetBoundaries; zero top-level test functions added, renamed, or removed (15 exact names unchanged and present in workflow unit_step text).",
+      "test_status": "AUTHORED_UNRUN",
+      "title": "Named subtests inside existing 15 top-level tests for exact limit and one-over input of every exposed counter",
+      "top_level_test_count_unchanged_15": true
+    },
+    "5": {
+      "fakewire_provenance": {
+        "both_byte_identical_to_v2_postimages": true,
+        "both_vs_60416bf6_status": "added (neither path exists in 60416bf6 tree)",
+        "fixtures_edited_in_v4_to_match_provenance": false,
+        "main_fakewire_blob_at_d86597d": "97fb733040ecab8e4a570478f83a9d19573c6991",
+        "main_fakewire_blob_changed_from_d86597d": "97fb733040ecab8e4a570478f83a9d19573c6991 -> cb0da204db695f22069557762dda13eae9d5f9f9",
+        "main_fakewire_current_git_blob_sha1": "cb0da204db695f22069557762dda13eae9d5f9f9",
+        "main_fakewire_differs_from_d86597d": true,
+        "main_fakewire_path": "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+        "main_fakewire_v2_and_v4_sha256": "43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad",
+        "main_fakewire_vs_d86597d_status": "modified",
+        "only_schema_probe_is_unchanged_from_d86597d": true,
+        "schema_probe_blob_at_d86597d_and_v4": "ee22912dcff9b3fde77c466ca8eef2b3b849e9aa",
+        "schema_probe_current_git_blob_sha1": "ee22912dcff9b3fde77c466ca8eef2b3b849e9aa",
+        "schema_probe_path": "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+        "schema_probe_v2_and_v4_sha256": "723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024",
+        "schema_probe_vs_d86597d_status": "unchanged"
+      },
+      "file_line": {
+        "SOURCE-PACKET.md": "Section 5 Finding 5 and Section 11.4 (exact SOURCE-PACKET.md line numbers recorded in Level 4 receipt)",
+        "candidate-packet.json": "candidate-packet.json:449 (per_finding_disposition_summary[\"5\"]) and candidate-packet.json:82 (fakewire_fixture_provenance_by_baseline)"
+      },
+      "finding_source": "Chief full v3 review item 5",
+      "fixtures_edited_to_make_statement_true": false,
+      "new_named_subtests": [],
+      "title": "Correct every fakewire provenance claim in SOURCE-PACKET.md and candidate-packet.json distinguishing v2, d86597d and 60416bf6",
+      "verification_method": "Pure-Python SHA256/git-blob SHA1 comparisons against v2 receipt and read-only git ls-tree blobs at d86597d and 60416bf6.",
+      "what_changed": "Fakewire PASS ledger unchanged: 19 exact leaf paths, 3 parent top paths, 2 native top paths, pass==1/fail==0/skip==0 and descendant fail/skip==0 rules, 10 KAPKTD_CONFLICT_ZERO_UPSTREAM markers, version=0.4.4-kimi.9 marker (workflow text inspected read-only; workflow checks unrun in v4). Provenance by baseline (fixtures not edited in v4): both ci/fakewire/*.txt fixtures are byte-identical to v2 postimages (main fakewire SHA256 43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad, schema probe SHA256 723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024); vs frozen d86597d ONLY the schema probe is unchanged (blob ee22912dcff9b3fde77c466ca8eef2b3b849e9aa), while main fakewire is modified vs d86597d (base blob 97fb733040ecab8e4a570478f83a9d19573c6991 -> current blob cb0da204db695f22069557762dda13eae9d5f9f9, SHA256 43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad); vs 60416bf6 both .txt fixtures are added (absent in 60416bf6). All tests AUTHORED_UNRUN."
+    },
+    "6": {
+      "dot9_vs_final_V_separation_preserved": true,
+      "file_line": {
+        "SOURCE-PACKET.md": "Section 10 (.so binding accuracy; exact SOURCE-PACKET.md line number recorded in Level 4 receipt)",
+        "candidate-packet.json": "candidate-packet.json:231 (non_carryover_rule), retained rename key at candidate-packet.json:238 (renaming_so_carries_over_filename_catalog_or_qualification_binding)"
+      },
+      "finding_source": "Chief full v3 review item 6",
+      "later_source_build_digest_catalog_qualification_gates_preserved": true,
+      "new_named_subtests": [],
+      "removed_key_description": "Removed ambiguous combined rename-vs-qualification/digest boolean field from immutable_version_name_digest_catalog_binding.non_carryover_rule (historical v3 line ref former v3 candidate-packet.json:175).",
+      "retained_matching_keys": {
+        "renaming_so_carries_over_filename_catalog_or_qualification_binding": false,
+        "renaming_so_requires_fresh_filename_catalog_qualification_binding_review": true,
+        "renaming_unchanged_so_changes_so_sha256": false,
+        "renaming_unchanged_so_preserves_so_sha256": true
+      },
+      "title": "Remove/narrow ambiguous candidate-packet renaming boolean and preserve .9 vs V separation and gates"
+    },
+    "7": {
+      "all_source_intent_vs_AUTHORED_UNRUN_separated": true,
+      "file_line": {
+        "SOURCE-PACKET.md": "Sections 2, 3, 12, 13, 14 (exact SOURCE-PACKET.md line numbers recorded in Level 4 receipt)",
+        "candidate-packet.json": "candidate-packet.json:634 (source_file_sha256 Level 0 only), candidate-packet.json:1747 (v4_custody_amendment historical key retained; current v5 custody in Level 4 receipt), candidate-packet.json:1442 (v4_corrections_1_to_7_matrix)"
+      },
+      "finding_source": "Chief full v3 review item 7 and amended custody reply msg_8e4b4e13f0a7",
+      "new_named_subtests": [],
+      "title": "Rebuild non-circular Level0->Level1->Level2->Level3->Level4 chain and narrow v4 custody amendment; distinguish accepted intent from AUTHORED_UNRUN",
+      "what_changed": "Rebuilt Level 0 hashes -> Level 1 candidate-packet.json (source_file_sha256 only Level 0, no Level 1 self or Level 2+ hashes) -> Level 2 SOURCE-PACKET.md (Level 0 hashes and Level 1 sha256, no Level 3 diff hashes, no Level 4 receipt hash, no self hash) -> Level 3 complete binary full-index diffs vs d86597d and 60416bf6 under new v4 filenames -> Level 4 new external v4 receipt under new filename (self sha256 computed after write and reported only in Chief reply). Recorded narrow v4 custody amendment with historical d9664495, approved observed acdf5502, immutable pin 451fa226/tree 74e1e490, drift evidence preservation and UNREVIEWED/UNRUN host checkout compatibility."
+    }
+  },
+  "v4_custody_amendment": {
+    "amendment_type": "narrow_v4_host_checkout_observation_custody_amendment_only",
+    "chief_amendment_created_at_utc": "2026-12-28T13:55:46Z",
+    "chief_amendment_msg_id": "msg_8e4b4e13f0a7",
+    "deadlines_utc": {
+      "effective_min_deadlines": {
+        "final_or_blocker_deadline": "2026-12-28T14:26:15Z",
+        "substantive_partial_deadline": "2026-12-28T14:11:15Z"
+      },
+      "final_or_blocker_deadline": "2026-12-28T14:26:15Z",
+      "stated_reference_acceptance": "2026-12-28T13:56:15Z",
+      "substantive_partial_deadline": "2026-12-28T14:11:15Z"
+    },
+    "fast_forward_attribution": {
+      "actor": "UNVERIFIED (attributed only to reflog action/time; not attributed to any named human or process)",
+      "chief_stance": "Chief neither approves nor reverses the external update itself; routine custody reconciliation only",
+      "prodops_role": "None — prodops performed only read-only git commands with GIT_OPTIONAL_LOCKS=0 on host repo",
+      "reflog_action": "merge origin/main: Fast-forward",
+      "reflog_timestamp": "2026-12-28T22:52:31+09:00",
+      "reflog_timestamp_utc": "2026-12-28T13:52:31Z"
+    },
+    "host_object_anchor_checks_read_only": {
+      "internal/pluginhost/adapters_interceptors.go": {
+        "blob_sha1": "2c974b0b1b01282c9c7f37912e0832315b9b4d19",
+        "bytes": 36242,
+        "lines": 1065
+      },
+      "internal/util/responses_tools.go": {
+        "blob_sha1": "d3e970e8f5aae1bcc899a6964db9f44c9881c349",
+        "bytes": 35587,
+        "lines": 1012
+      },
+      "sdk/cliproxy/auth/conductor_execution.go": {
+        "blob_sha1": "a9951feabb6f1aa883a09cf9650f40a39cf9ed99",
+        "bytes": 195104,
+        "lines": 5442
+      }
+    },
+    "immutable_host_contract_reference": {
+      "commit": "451fa226b3e6b1e7eb3def52e75604b898d5d44a",
+      "host_checkout_acdf5502_compatibility_status": "UNREVIEWED/UNRUN (observed preservation baseline only; no source/ABI/build/qualification compatibility or acceptance implied)",
+      "object_verified_present_and_tree_match_read_only": true,
+      "source_comparison_method": "Explicit git show 451fa226:FILE_PATH / read-only object access only; no unqualified host working-tree reads used as contract source",
+      "tree": "74e1e49023e1a3dc96a4872d0f58262c936e887f",
+      "workflow_host_commit_tree_pins_changed": false
+    },
+    "initial_v4_drift_stop": {
+      "blocker_reply_created_at_utc": "2026-12-28T13:54:08Z",
+      "blocker_reply_id": "msg_87b500bb9587",
+      "drift_evidence_json_path": "/Users/karlchow/.orca/bots/prodops/tasks/item223-tool-dedup-v4-preflight-drift-evidence.json",
+      "drift_evidence_json_sha256": "ec2d892c23ca6e2ef9ec032717f2b572c9cebee8eb7e40b7f36132ecaa9571e5",
+      "drift_evidence_preserved_byte_for_byte": true,
+      "zero_edits_written_before_stop": true
+    },
+    "new_approved_observed_host_checkout": {
+      "clean_tracked_worktree": true,
+      "head_sha1": "acdf5502d27552099941bcf00fee0fd0b2ac70c2",
+      "index_mtime_ns_pre_edit": 1798465953589591003,
+      "index_sha256_pre_edit": "1d493a9733469a9efc12cdd65ae87ad64e2226c9a4abfc46f757eef71fc9fc4c",
+      "path": "/Users/karlchow/Desktop/code/CLIProxyAPI",
+      "preservation_requirement": "Zero host checkout/index/ref/source writes by prodops; preserve this observed state.",
+      "ref": "refs/heads/main",
+      "tree_sha1": "6a02c632d32d820bb91df75a77396e4a69e2f653"
+    },
+    "old_expected_currently_matched": false,
+    "old_expected_historical_note": "d96644951523f81c816dce3361465ac0a995ef3c matched at preflight 2026-12-28T13:48:45Z and in v3 receipt; externally fast-forwarded at 13:52:31Z; never reported as a current match in v4.",
+    "old_expected_host_checkout_head": "d96644951523f81c816dce3361465ac0a995ef3c",
+    "prodops_amendment_acceptance_created_at_utc": "2026-12-28T13:56:16Z",
+    "prodops_amendment_acceptance_reply_id": "msg_7a4a4ef39828"
+  },
+  "v4_paths_byte_identical_to_v2_postimages": [
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+    "kimi400.go",
+    "main.go"
+  ],
+  "v4_unchanged_vs_v3_postimages_expected_5": [
+    ".github/workflows/qualify-tool-dedup.yml",
+    "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+    "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+    "kimi400.go",
+    "main.go"
+  ],
+  "v5_corrections_1_to_5_matrix": {
+    "1": {
+      "fix_locations": {
+        "SOURCE-PACKET.md": "Section 2 Level 2 DAG item and Section 3 Level 1 subsection generated from one l1_bytes readback buffer; exact lines in Level 4 receipt v5 matrix",
+        "release-candidate/candidate-packet.json": "candidate-packet.json:634 (source_file_sha256 Level 0 only), candidate-packet.json:250 (level0_files_7_detail), candidate-packet.json:1894 (v5_delta_from_v4)"
+      },
+      "new_named_subtests": [],
+      "source": "Chief v5 item 1 and Advisor msg_6b59183122fe finding 1 (P2); Chief e11672 disposition",
+      "source_files_touched": "release-candidate/candidate-packet.json and SOURCE-PACKET.md metadata only (plus fresh Level 3/4 artifacts)",
+      "status": "SOURCE/HASH CHECKED; tests AUTHORED_UNRUN",
+      "title": "Level 2 Level-1 identity consistency (single-buffer sha256, blob SHA1, size, lines)"
+    },
+    "2": {
+      "fix_locations": {
+        "SOURCE-PACKET.md": "Section 1 Edit scope bullet and Section 3 Nine-path manifest summary and per-path bullets computed from v4/v3/v2 receipt SHA256s; exact lines in Level 4 receipt",
+        "release-candidate/candidate-packet.json": "candidate-packet.json:343 (nine_path_manifest_and_base_blobs), candidate-packet.json:1894 (v5_delta_from_v4), candidate-packet.json:1942 (v5_scope_reconciliation)"
+      },
+      "key_facts": "v5 vs v4 changed in exactly 4 paths (workflow, SOURCE-PACKET.md, candidate-packet.json, kimi_tool_dedup.go comment-only) and byte-identical in 5 paths; SOURCE-PACKET.md was also modified in v4 vs v3; v5 vs v3 changed in 5 paths and byte-identical to v3 in 4 paths (main.go, kimi400.go, both .txt, which also match v2).",
+      "new_named_subtests": [],
+      "source": "Chief v5 item 2 and Advisor msg_6b59183122fe finding 2 (P2), with 4-path counts under supplement request3ae154c2",
+      "status": "SOURCE/HASH CHECKED; tests AUTHORED_UNRUN",
+      "title": "Correct per-path provenance flags and change counts (four v5-changed paths vs v4, five unchanged vs v4; five vs v3 / four vs v3 unchanged)"
+    },
+    "3": {
+      "executable_code_preserved_byte_identical_to_v4": true,
+      "fix_locations": {
+        "SOURCE-PACKET.md": "Section 12 code-token diff bullet and Section 4.v5 item 3; exact lines in Level 4 receipt",
+        "kimi_tool_dedup.go": "kimi_tool_dedup.go:303-304 full-line comments edited (line 305 unchanged within 303-305 block)",
+        "release-candidate/candidate-packet.json": "candidate-packet.json:1460 (nonwhitespace_token_diff_v3_to_v4_kimi_tool_dedup_go), candidate-packet.json:1942 (v5_scope_reconciliation)"
+      },
+      "new_named_subtests": [],
+      "non_comment_lines_byte_identical_to_v4": true,
+      "source": "Chief v5 item 3, Advisor msg_6b59183122fe finding 3 (P3), and owner-delivered supplement request3ae154c2 (request3ae154c2-1955-46c4-8ee1-e7a69b3dc142)",
+      "source_comment_corrected_in_v5": true,
+      "source_comment_disposition": "Applied per supplement request3ae154c2 superseding earlier preserve-comment scope: kimi_tool_dedup.go:303-304 now explicitly state exposed processed counters (topKeysScanned, includeScanned, inputItems, manifest leaf total) and internal preInSeen scan counter, consistent with kimi_tool_dedup.go:509-510. Lines 303 and 304 remain pure comments, line 305 unchanged, file stays 1777 lines, and all non-comment lines are byte-identical to v4 (zero executable change).",
+      "status": "SOURCE/COMMENT/PACKET CHECKED; tests AUTHORED_UNRUN",
+      "title": "Complete token-delta wording (five blocks: four exposed counts plus internal preInSeen) and comment-only preInSeen clarification at 303-305 block"
+    },
+    "4": {
+      "ancestry_gates_preserved": "Exact supplied expected_head/expected_tree, HEAD^==60416bf6, sole direct parent, base parent tree f3cffcfc83350f9b464c896e04177db322bed434, and rejection of descendants of d86597d all unchanged; zero execution claim.",
+      "fix_locations": {
+        ".github/workflows/qualify-tool-dedup.yml": "lines 15, 16, 19, 51, 55 only (comments and workflow_dispatch input descriptions)",
+        "SOURCE-PACKET.md": "Section 4E contract/residual limits, Section 9 E admission bullet and Section 14 Next gate; exact lines in Level 4 receipt",
+        "release-candidate/candidate-packet.json": "candidate-packet.json:561 (future_explicit_decision_required), candidate-packet.json:1277 (E contract), candidate-packet.json:1279 (E residual_limits)"
+      },
+      "new_named_subtests": [],
+      "source": "Chief v5 item 4 and Advisor msg_6b59183122fe finding 4 (P3)",
+      "status": "SOURCE TEXT CHECKED; admission AUTHORED_UNRUN",
+      "title": "Neutralize stale prospective tree labels to accepted candidate tree and dirty candidate postimages",
+      "workflow_executable_unchanged_verified": "Lines 107-146, 316-355, 532-567, 628-769, 904-1149 and all lines 59-1188 byte-identical to v4; line count stays 1188; host pins and base tree f3cffcfc and parent 60416bf6 and d86597d rejection checks unchanged."
+    },
+    "5": {
+      "dispositions_recorded": "Chief e11672 disposition and Advisor msg_6b59183122fe CHANGES_REQUESTED and per-finding dispositions 1-7 preserved in authorization/review_dispositions and receipt; reviewed v4 source-fix logic statically sound per Chief and Advisor; supplement request3ae154c2 disposition recorded for four-path scope.",
+      "fix_locations": {
+        "L1_matrix_self": "candidate-packet.json:1830 (v5_corrections_1_to_5_matrix)",
+        "external_v5_diffs": "Fresh item223-tool-dedup-v5-vs-d86597d.diff and item223-tool-dedup-v5-vs-60416bf6.diff (new v5 filenames, non-existence asserted before write)",
+        "external_v5_receipt": "Fresh item223-tool-dedup-source-packet-v5-receipt.json (path and post-write sha256 reported only in Chief final reply; never overwrites v4 receipt or v4 diffs)"
+      },
+      "new_named_subtests": [],
+      "source": "Chief v5 item 5 (review context: Chief e11672, Advisor msg_6b59183122fe, owner e11677 Advisor resume) and supplement request3ae154c2 four-path reconciliation",
+      "status": "CUSTODY/HASH/JSON CHECKED; tests AUTHORED_UNRUN",
+      "title": "Rebuild fresh non-circular v5 identities Level 0 to Level 4 without overwriting v4 and record v4-to-v5 four-path delta and custody"
+    }
+  },
+  "v5_delta_from_v4": {
+    "changed_4_prior_v4_postimage_sha256_historical": {
+      ".github/workflows/qualify-tool-dedup.yml": "b86da655c70891ed2dc41804297947cab920bf5fa7873b3099ebdc5f7d56b1de",
+      "SOURCE-PACKET.md": "e70e8b214e0e6d164f53d2be741ff020191092d4e72e0856b8d9979ed498e3b2",
+      "kimi_tool_dedup.go": "5131437dc30d25c491198eb3259cc692b3bddc516594f792d9f339cddf0a6417",
+      "release-candidate/candidate-packet.json": "55c61936b0b5dda639141a034edc0b496cede63d5a4eac423c9e9430b1cfc98a"
+    },
+    "changed_paths_vs_v4_exact_4": [
+      ".github/workflows/qualify-tool-dedup.yml",
+      "SOURCE-PACKET.md",
+      "kimi_tool_dedup.go",
+      "release-candidate/candidate-packet.json"
+    ],
+    "changed_vs_v3_in_current_v5_expected_5": [
+      ".github/workflows/qualify-tool-dedup.yml",
+      "SOURCE-PACKET.md",
+      "kimi_tool_dedup.go",
+      "kimi_tool_dedup_test.go",
+      "release-candidate/candidate-packet.json"
+    ],
+    "note_on_prior_hashes": "v4 SHA256s in this object are immutable historical provenance of superseded v4 artifacts (never current v5 Level 3 or Level 4 hashes).",
+    "prior_v4_diff_sha256s_historical_preserved": {
+      "vs_60416bf6": "9b581b08061a2a9d5b2b83f5e2cd62d0c2995ba895fb6558ddc1935462e961f9",
+      "vs_d86597d": "86f2a9c84f409f3577b352eac0f543b5b54a13fe4fb386e06d2eec656b2887cc"
+    },
+    "prior_v4_receipt_path_historical": "/Users/karlchow/.orca/bots/prodops/tasks/item223-tool-dedup-source-packet-v4-receipt.json",
+    "prior_v4_receipt_sha256_historical_preserved": "721464b51620f2fff75a22075b421887a9e0304ed32a745846ae309c029d354f",
+    "unchanged_5_sha256_values_equal_v4": {
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt": "43872b4854462bb99c4e209122fc6cb8fafe3754a06a34bbfbc967a3a5f079ad",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt": "723522ef5f9d11f506d6a5c89a8c64eb6ed865755a84a1d2acaa95389ce27024",
+      "kimi400.go": "a3d306ec8593151b961b125da5bca599dc0d7fb645909a30d71d2758192f4472",
+      "kimi_tool_dedup_test.go": "96fda96dc46707a136ed68ece9aa90a74748035461a0c3839e551c7081add9da",
+      "main.go": "32957c345bfea09e2dfb93ef023200bbfd4c55555401a28b8fbca9ee14cd66be"
+    },
+    "unchanged_paths_vs_v4_exact_5": [
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "kimi_tool_dedup_test.go",
+      "main.go"
+    ],
+    "unchanged_vs_v3_in_current_v5_expected_4": [
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "main.go"
+    ]
+  },
+  "v5_scope_reconciliation": {
+    "deadlines_unchanged_utc": {
+      "final_or_blocker": "2026-12-28T15:08:11Z",
+      "partial": "2026-12-28T14:53:11Z"
+    },
+    "delivery_and_provenance": "Delivered in prodops existing chat turn before final v5 (queued ~10 min prior per owner/Chief); Chief item note confirms same-batch supplement request3ae154c2-1955-46c4-8ee1-e7a69b3dc142 permitting comment-only preInSeen correction at kimi_tool_dedup.go:303-305.",
+    "supersedes": "Three-path edit scope in Chief msg_fd344f677654 and prodops acceptance msg_490d04b56bec (not deadlines, custody, hash DAG or holds).",
+    "supplement_full_id": "request3ae154c2-1955-46c4-8ee1-e7a69b3dc142",
+    "supplement_ref": "request3ae154c2",
+    "v5_changed_paths_vs_v4_exact_4": [
+      ".github/workflows/qualify-tool-dedup.yml",
+      "SOURCE-PACKET.md",
+      "kimi_tool_dedup.go",
+      "release-candidate/candidate-packet.json"
+    ],
+    "v5_changed_vs_v3_paths_current_5": [
+      ".github/workflows/qualify-tool-dedup.yml",
+      "SOURCE-PACKET.md",
+      "kimi_tool_dedup.go",
+      "kimi_tool_dedup_test.go",
+      "release-candidate/candidate-packet.json"
+    ],
+    "v5_paths_byte_identical_to_v2": [
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "main.go"
+    ],
+    "v5_unchanged_paths_vs_v4_exact_5": [
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "kimi_tool_dedup_test.go",
+      "main.go"
+    ],
+    "v5_unchanged_vs_v3_paths_current_4": [
+      "ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt",
+      "ci/fakewire/kimi_tool_dedup_schema_probe_test.go.txt",
+      "kimi400.go",
+      "main.go"
+    ],
+    "zero_executable_test_or_fixture_change": true
+  }
+}

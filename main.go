@@ -413,6 +413,18 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 			return kimiAgentTermination(reason)
 		}
 	}
+	var origToolEvidence map[string][]byte
+	var toolDedupStats ktdToolDedupStats
+	if k400Scope {
+		var preflightTerm *kimiTerminationResponse
+		origToolEvidence, toolDedupStats, preflightTerm = preflightKimiToolDeclarations(inBody)
+		if preflightTerm != nil {
+			if cfg.Kimi400Manifest {
+				safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, inBody, toolDedupStats)
+			}
+			return okEnvelope(*preflightTerm)
+		}
+	}
 	if k400Scope && (cfg.KimiAgentMessageContentCompat || strictAgentMessage) {
 		if b, ok := rewriteKimiAgentMessagesCompat(inBody); ok {
 			inBody = b
@@ -438,8 +450,27 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 			changed = true
 		}
 	}
+	if k400Scope {
+		dedupedBody, dedupChanged, dedupTerm, dedupStats := dedupKimiToolDeclarations(newBody, origToolEvidence)
+		toolDedupStats.Ran = toolDedupStats.Ran || dedupStats.Ran
+		toolDedupStats.Changed = dedupStats.Changed
+		toolDedupStats.Kept = dedupStats.Kept
+		toolDedupStats.Dropped = dedupStats.Dropped
+		toolDedupStats.Conflict = dedupStats.Conflict
+		toolDedupStats.BudgetExceeded = toolDedupStats.BudgetExceeded || dedupStats.BudgetExceeded
+		if dedupTerm != nil {
+			if cfg.Kimi400Manifest {
+				safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, newBody, toolDedupStats)
+			}
+			return okEnvelope(*dedupTerm)
+		}
+		if dedupChanged {
+			newBody = dedupedBody
+			changed = true
+		}
+	}
 	if k400Scope && cfg.Kimi400Manifest {
-		emitKimi400Manifest(req.RequestInterceptRequest, inBody, newBody)
+		safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, newBody, toolDedupStats)
 	}
 	if !changed {
 		if k400Scope && cfg.Kimi400Manifest {

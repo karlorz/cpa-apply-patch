@@ -313,7 +313,7 @@ func k400WalkToolArray(arr gjson.Result, path string, entries *[]map[string]any,
 // allowlisted structural type tags, counts, byte sizes, booleans, and sha256
 // hashes. No prompt text, descriptions, tool arguments/outputs, raw call IDs,
 // tool names, or header/auth metadata are ever included.
-func emitKimi400Manifest(req pluginapi.RequestInterceptRequest, preBody, postBody []byte) {
+func emitKimi400Manifest(req pluginapi.RequestInterceptRequest, preBody, postBody []byte, dedupStats ...ktdToolDedupStats) {
 	m := map[string]any{
 		"v":             1,
 		"version":       pluginVersion,
@@ -502,6 +502,7 @@ func emitKimi400Manifest(req pluginapi.RequestInterceptRequest, preBody, postBod
 	}
 	m["tools_total"] = toolTotal
 	m["tools_entries"] = toolEntries
+	m["tool_dedup"] = ktdToolDedupManifest(req.Body, postBody, dedupStats)
 
 	if raw, err := json.Marshal(m); err == nil {
 		fmt.Fprintf(os.Stderr, "[cpa-apply-patch] kimi400_manifest %s\n", raw)
