@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       expected_head:
-        description: Exact budget-corrected final-version sole child of b8fb0c53; future construction grant required
+        description: Exact fixture-corrected final-version sole child of 112cfc21; future construction grant required
         required: true
         type: string
       expected_tree:
-        description: Exact final-version source tree with reviewed closing-token budget correction
+        description: Exact final-version source tree with reviewed fakewire payload type correction
         required: true
         type: string
 
@@ -29,11 +29,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FINAL_SOURCE_TREE: 4d857e2430de69dce570195eb39c356e0d47df61
+  FINAL_SOURCE_TREE: 2167036972d17689f1df8d3a8951d60f7058926e
   GO_VERSION_PIN: '1.26.10'
   CANDIDATE_VERSION: 0.4.4-kimi.10
-  BASE_PARENT_COMMIT: b8fb0c53c268f59762595cb650d4404f3b43b21a
-  BASE_PARENT_TREE: aff27f47af6186d9bfdb81cef509ad6a60909ff6
+  BASE_PARENT_COMMIT: 112cfc21c6c80aa7d6532ac5653c2828b47bfe8c
+  BASE_PARENT_TREE: 4d857e2430de69dce570195eb39c356e0d47df61
   HOST_COMMIT: 451fa226b3e6b1e7eb3def52e75604b898d5d44a
   HOST_TREE: 74e1e49023e1a3dc96a4872d0f58262c936e887f
   GOTOOLCHAIN: local
@@ -108,7 +108,7 @@ jobs:
             : > "$EVIDENCE_DIR/$f"
           done
 
-      - name: Exact commit/tree/direct-parent b8fb0c53 sole-child admission before any output in src
+      - name: Exact commit/tree/direct-parent 112cfc21 sole-child admission before any output in src
         id: admission
         env:
           EXPECTED_HEAD: ${{ inputs.expected_head }}
@@ -124,7 +124,7 @@ jobs:
           test "$EXPECTED_TREE" = "$FINAL_SOURCE_TREE"
           python3 - <<'PY'
           import hashlib, json, os, subprocess
-          expected = {'kimi_tool_dedup.go': {'pre_blob': '1d852c122ba50b982ffe55742e81ad43e72476da', 'post_blob': '8a7519d505c6d9572994013945bb3ba446cf51d0', 'post_sha256': '0ead26a16669e0c840f1762748996949e19cf55047e1f1139a42351957b1001c'}, 'kimi_tool_dedup_test.go': {'pre_blob': '0aef4661ff3bb4790725d38ae48d4287c7742734', 'post_blob': 'a799f96a1c9404e95ddabd680152d19a5cb0ec43', 'post_sha256': '48c4d72ca32c16fdf6cecdda0b5ca7703338d9e2c2bf3844213d3772157edd88'}}
+          expected = {'ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt': {'pre_blob': 'd4e69fbc46f10b533f065790136c010ef2fdc74e', 'post_blob': '30f999c03436cd47f64d57acc6f8bfe0d2982b69', 'post_sha256': '608b34827bddd4ae4ac4e72932fa2d98086172dbdfdf0688717bd4b4ba559950'}}
           def git(*args):
               return subprocess.check_output(['git', '-C', 'src', *args])
           changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
@@ -133,7 +133,7 @@ jobs:
               assert git('rev-parse', 'HEAD^:' + rel).decode().strip() == pins['pre_blob'], rel
               assert git('rev-parse', 'HEAD:' + rel).decode().strip() == pins['post_blob'], rel
               assert hashlib.sha256(open('src/' + rel, 'rb').read()).hexdigest() == pins['post_sha256'], rel
-          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'two_budget_blob_delta_verified': True}
+          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'one_fixture_blob_delta_verified': True}
           open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-source-admission.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
           print(json.dumps(receipt, sort_keys=True))
           PY
@@ -151,9 +151,9 @@ jobs:
               'untracked_files_including_ignored_before_outputs': [],
               'candidate_head': os.environ['EXPECTED_HEAD'],
               'candidate_tree': os.environ['EXPECTED_TREE'],
-              'parent_commit': 'b8fb0c53c268f59762595cb650d4404f3b43b21a',
-              'base_tree': 'aff27f47af6186d9bfdb81cef509ad6a60909ff6',
-              'admission_contract': 'budget_corrected_final_version_child_b8fb0c53_exact_tree',
+              'parent_commit': '112cfc21c6c80aa7d6532ac5653c2828b47bfe8c',
+              'base_tree': '4d857e2430de69dce570195eb39c356e0d47df61',
+              'admission_contract': 'fixture_corrected_final_version_child_112cfc21_exact_tree',
               'direct_base_only': True,
               'requires_exact_child_of_preserved_formatted_source': True,
               'frozen_v2_commit_preserved': 'd86597d8747c2e16c1316480f87b5a3604fdbc5c',
@@ -299,7 +299,7 @@ jobs:
           ctx = {
               'candidate_head': head,
               'candidate_tree': tree,
-              'parent_commit': 'b8fb0c53c268f59762595cb650d4404f3b43b21a',
+              'parent_commit': '112cfc21c6c80aa7d6532ac5653c2828b47bfe8c',
               'workflow_sha256': hashlib.sha256(wf_bytes).hexdigest(),
               'source_file_sha256': {fn: hashlib.sha256(open(fn, 'rb').read()).hexdigest() for fn in files},
               'control_commit': os.environ['CONTROL_COMMIT'],
@@ -609,7 +609,7 @@ jobs:
             : > "$EVIDENCE_DIR/$f"
           done
 
-      - name: Exact commit/tree/direct-parent b8fb0c53 sole-child admission for host job
+      - name: Exact commit/tree/direct-parent 112cfc21 sole-child admission for host job
         id: admission
         env:
           EXPECTED_HEAD: ${{ inputs.expected_head }}
@@ -623,7 +623,7 @@ jobs:
           test "$EXPECTED_TREE" = "$FINAL_SOURCE_TREE"
           python3 - <<'PY'
           import hashlib, json, os, subprocess
-          expected = {'kimi_tool_dedup.go': {'pre_blob': '1d852c122ba50b982ffe55742e81ad43e72476da', 'post_blob': '8a7519d505c6d9572994013945bb3ba446cf51d0', 'post_sha256': '0ead26a16669e0c840f1762748996949e19cf55047e1f1139a42351957b1001c'}, 'kimi_tool_dedup_test.go': {'pre_blob': '0aef4661ff3bb4790725d38ae48d4287c7742734', 'post_blob': 'a799f96a1c9404e95ddabd680152d19a5cb0ec43', 'post_sha256': '48c4d72ca32c16fdf6cecdda0b5ca7703338d9e2c2bf3844213d3772157edd88'}}
+          expected = {'ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt': {'pre_blob': 'd4e69fbc46f10b533f065790136c010ef2fdc74e', 'post_blob': '30f999c03436cd47f64d57acc6f8bfe0d2982b69', 'post_sha256': '608b34827bddd4ae4ac4e72932fa2d98086172dbdfdf0688717bd4b4ba559950'}}
           def git(*args):
               return subprocess.check_output(['git', '-C', 'src', *args])
           changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
@@ -632,7 +632,7 @@ jobs:
               assert git('rev-parse', 'HEAD^:' + rel).decode().strip() == pins['pre_blob'], rel
               assert git('rev-parse', 'HEAD:' + rel).decode().strip() == pins['post_blob'], rel
               assert hashlib.sha256(open('src/' + rel, 'rb').read()).hexdigest() == pins['post_sha256'], rel
-          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'two_budget_blob_delta_verified': True}
+          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'one_fixture_blob_delta_verified': True}
           open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-source-admission.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
           print(json.dumps(receipt, sort_keys=True))
           PY
@@ -649,8 +649,8 @@ jobs:
               'clean_checkout_verified': True,
               'candidate_head': os.environ['EXPECTED_HEAD'],
               'candidate_tree': os.environ['EXPECTED_TREE'],
-              'parent_commit': os.environ.get('BASE_PARENT_COMMIT', 'b8fb0c53c268f59762595cb650d4404f3b43b21a'),
-              'admission_contract': 'budget_corrected_final_version_child_b8fb0c53_exact_tree',
+              'parent_commit': os.environ.get('BASE_PARENT_COMMIT', '112cfc21c6c80aa7d6532ac5653c2828b47bfe8c'),
+              'admission_contract': 'fixture_corrected_final_version_child_112cfc21_exact_tree',
               'direct_base_only': True,
               'requires_exact_child_of_preserved_formatted_source': True,
               'frozen_v2_commit_preserved': 'd86597d8747c2e16c1316480f87b5a3604fdbc5c',
@@ -1293,7 +1293,7 @@ jobs:
 
       - name: Final source control host and artifact integrity after swap
         id: swap_integrity
-        if: always()
+        if: always() && steps.final_stage.outcome == 'success'
         run: |
           python3 - <<'PY'
           import hashlib, json, os, subprocess
