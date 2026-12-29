@@ -1408,7 +1408,6 @@ func TestKimiToolDedupManifestPrivacyAndCounts(t *testing.T) {
 	})
 }
 
-
 func isHexString16(s string) bool {
 	if len(s) != 16 {
 		return false
@@ -1501,21 +1500,21 @@ func TestKimiToolDedupPreflightBeforeLossyBridge(t *testing.T) {
 	t.Run("bridged exec different grammars conflict", func(t *testing.T) {
 		one := `{"type":"custom","name":"exec","description":"run","format":{"type":"grammar","syntax":"lark","definition":"SENTINEL_G1 start: /a+/"}}`
 		two := `{"type":"custom","name":"exec","description":"run","format":{"type":"grammar","syntax":"lark","definition":"SENTINEL_G2 start: /b+/"}}`
-		wire := ktdRunWire(t, ktdKimiRequest(`{"model":"kimi-k3.1-pro","tools":[` + one + `,` + two + `]}`))
+		wire := ktdRunWire(t, ktdKimiRequest(`{"model":"kimi-k3.1-pro","tools":[`+one+`,`+two+`]}`))
 		ktdAssertConflict400(t, wire, "exec", "SENTINEL_G1", "SENTINEL_G2")
 	})
 
 	t.Run("bridged strict difference conflicts", func(t *testing.T) {
 		one := `{"type":"custom","name":"apply_patch","description":"d","strict":true}`
 		two := `{"type":"custom","name":"apply_patch","description":"d","strict":false}`
-		wire := ktdRunWire(t, ktdKimiRequest(`{"model":"kimi-k3.1-pro","tools":[` + one + `,` + two + `]}`))
+		wire := ktdRunWire(t, ktdKimiRequest(`{"model":"kimi-k3.1-pro","tools":[`+one+`,`+two+`]}`))
 		ktdAssertConflict400(t, wire, "apply_patch")
 	})
 
 	t.Run("bridged unknown key difference conflicts", func(t *testing.T) {
 		one := `{"type":"custom","name":"exec","description":"d","SENTINEL_UNKNOWN_FIELD":{"k":1}}`
 		two := `{"type":"custom","name":"exec","description":"d"}`
-		wire := ktdRunWire(t, ktdKimiRequest(`{"model":"kimi-k3.1-pro","tools":[` + one + `,` + two + `]}`))
+		wire := ktdRunWire(t, ktdKimiRequest(`{"model":"kimi-k3.1-pro","tools":[`+one+`,`+two+`]}`))
 		ktdAssertConflict400(t, wire, "exec", "SENTINEL_UNKNOWN_FIELD")
 	})
 
@@ -2131,13 +2130,13 @@ func TestKimiToolDedupSharedBudgetBoundaries(t *testing.T) {
 		}
 
 		allowedTop := map[string]bool{
-			"ran":                                 true, "preflight_ran": true, "preflight_leaves": true,
-			"preflight_unique_emitted":            true, "preflight_exact_duplicates": true,
-			"kept":                                true, "dropped": true, "conflict": true, "changed": true,
-			"budget_exceeded":                     true, "digest_basis": true,
-			"original_pre_plugin":                 true, "post_plugin": true,
-			"original_pre_plugin_total":           true, "post_plugin_total": true,
-			"original_pre_plugin_truncated":       true, "post_plugin_truncated": true,
+			"ran": true, "preflight_ran": true, "preflight_leaves": true,
+			"preflight_unique_emitted": true, "preflight_exact_duplicates": true,
+			"kept": true, "dropped": true, "conflict": true, "changed": true,
+			"budget_exceeded": true, "digest_basis": true,
+			"original_pre_plugin": true, "post_plugin": true,
+			"original_pre_plugin_total": true, "post_plugin_total": true,
+			"original_pre_plugin_truncated": true, "post_plugin_truncated": true,
 			"original_pre_plugin_budget_exceeded": true, "post_plugin_budget_exceeded": true,
 		}
 		if len(m) != len(allowedTop) {

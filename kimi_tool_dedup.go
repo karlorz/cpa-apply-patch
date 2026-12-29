@@ -546,26 +546,26 @@ func emitKtdBoundedManifest(req pluginapi.RequestInterceptRequest, preBody, post
 		"pair_truncated":    pairTrunc,
 	}
 	m := map[string]any{
-		"v":                                       1,
-		"version":                                 pluginVersion,
-		"stage":                                   "after_auth_post_plugin",
-		"diagnostic_contract":                     "ktd_bounded_hook_v1",
-		"source_format":                           ktdDiagFormatTag(req.SourceFormat),
-		"to_format":                               ktdDiagFormatTag(req.ToFormat),
-		"stream":                                  req.Stream,
-		"pre_bytes":                               len(preBody),
-		"post_bytes":                              len(postBody),
-		"diag_max_body_bytes":                     ktdDiagMaxBodyBytes,
-		"pre_body_scan_skipped":                   preSkip,
-		"post_body_scan_skipped":                  postSkip,
-		"top_field_bytes":                         topFields,
-		"top_other_key_count":                     otherTopKeys,
-		"top_keys_scanned":                        topKeysScanned,
-		"top_keys_scan_truncated":                 topKeysTrunc,
-		"top_field_bytes_capped":                  topFieldCapHit,
-		"include_present":                         includePresent,
-		"include_scanned":                         includeScanned,
-		"include_truncated":                       includeTrunc,
+		"v":                       1,
+		"version":                 pluginVersion,
+		"stage":                   "after_auth_post_plugin",
+		"diagnostic_contract":     "ktd_bounded_hook_v1",
+		"source_format":           ktdDiagFormatTag(req.SourceFormat),
+		"to_format":               ktdDiagFormatTag(req.ToFormat),
+		"stream":                  req.Stream,
+		"pre_bytes":               len(preBody),
+		"post_bytes":              len(postBody),
+		"diag_max_body_bytes":     ktdDiagMaxBodyBytes,
+		"pre_body_scan_skipped":   preSkip,
+		"post_body_scan_skipped":  postSkip,
+		"top_field_bytes":         topFields,
+		"top_other_key_count":     otherTopKeys,
+		"top_keys_scanned":        topKeysScanned,
+		"top_keys_scan_truncated": topKeysTrunc,
+		"top_field_bytes_capped":  topFieldCapHit,
+		"include_present":         includePresent,
+		"include_scanned":         includeScanned,
+		"include_truncated":       includeTrunc,
 		"include_has_reasoning_encrypted_content": includeHasREnc,
 		"max_output_tokens_present":               maxTokensPresent,
 		"input_is_array":                          inputIsArray,
@@ -1047,13 +1047,14 @@ type ktdSourceSpec struct {
 // parent arrays) so sjson array rewrites never invalidate parent indices.
 //
 // Source ranking (host responsesToolSourcesFromGetter :86-126):
-//   priority 0: root tools
-//   priority 1: input additional_tools in input order, then root additional_tools
-//   priority 2: client tool_search_output .tools in input order (never interleaved
-//               with declared additional_tools)
-//   priority 3: plugin-only superset of bare input namespace wrappers. Host
-//               responsesToolSourcesFromGetter does NOT collect input namespace
-//               items as a source; this plugin covers them below host sources.
+//
+//	priority 0: root tools
+//	priority 1: input additional_tools in input order, then root additional_tools
+//	priority 2: client tool_search_output .tools in input order (never interleaved
+//	            with declared additional_tools)
+//	priority 3: plugin-only superset of bare input namespace wrappers. Host
+//	            responsesToolSourcesFromGetter does NOT collect input namespace
+//	            items as a source; this plugin covers them below host sources.
 func ktdScanToolArrays(body []byte, b *ktdBudget) ([]ktdArrayJob, error) {
 	if b == nil {
 		b = newKtdBudget()
