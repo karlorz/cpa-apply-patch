@@ -711,8 +711,11 @@ func ktdDecodeCanonicalValue(dec *json.Decoder, depth int, b *ktdBudget) (any, e
 				obj[ks] = val
 			}
 			endTok, errEnd := ktdNextToken(dec, b)
+			if errEnd != nil {
+				return nil, errEnd
+			}
 			endDelim, okEnd := endTok.(json.Delim)
-			if errEnd != nil || !okEnd || endDelim != '}' {
+			if !okEnd || endDelim != '}' {
 				return nil, ktdRuleErr("invalid object close")
 			}
 			return obj, nil
@@ -726,8 +729,11 @@ func ktdDecodeCanonicalValue(dec *json.Decoder, depth int, b *ktdBudget) (any, e
 				arr = append(arr, val)
 			}
 			endTok, errEnd := ktdNextToken(dec, b)
+			if errEnd != nil {
+				return nil, errEnd
+			}
 			endDelim, okEnd := endTok.(json.Delim)
-			if errEnd != nil || !okEnd || endDelim != ']' {
+			if !okEnd || endDelim != ']' {
 				return nil, ktdRuleErr("invalid array close")
 			}
 			return arr, nil

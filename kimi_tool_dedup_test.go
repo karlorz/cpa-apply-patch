@@ -2339,3 +2339,82 @@ func TestKimiToolDedupSharedBudgetBoundaries(t *testing.T) {
 		}
 	})
 }
+
+func TestKimiToolDedupClosingTokenBudgetErrorClassification(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{name: "object_close", raw: `{"a":0}`},
+		{name: "array_close", raw: `[0]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			decode := func(b *ktdBudget) error {
+				dec := json.NewDecoder(strings.NewReader(tc.raw))
+				dec.UseNumber()
+				_, err := ktdDecodeCanonicalValue(dec, 0, b)
+				return err
+			}
+			baseline := newKtdBudget()
+			if err := decode(baseline); err != nil || baseline.nodes < 2 {
+				t.Fatalf("baseline decode failed: nodes=%d err=%v", baseline.nodes, err)
+			}
+			fit := newKtdBudget()
+			fit.maxNodes = baseline.nodes
+			if err := decode(fit); err != nil || fit.nodes != baseline.nodes {
+				t.Fatalf("exact closing-token budget failed: nodes=%d err=%v", fit.nodes, err)
+			}
+			over := newKtdBudget()
+			over.maxNodes = baseline.nodes - 1
+			if err := decode(over); !ktdIsBudgetErr(err) || over.nodes != baseline.nodes {
+				t.Fatalf("closing-token error must retain budget classification: nodes=%d err=%v", over.nodes, err)
+			}
+		})
+	}
+
+	body := []byte(`{"model":"kimi-k3.1-pro","tools":[{"type":"function","name":"closing_budget_t","x":[]}]}`)
+	baseline := newKtdBudget()
+	if _, _, term := preflightKimiToolDeclarationsWithBudget(body, baseline); term != nil || baseline.nodes < 3 {
+		t.Fatalf("preflight baseline failed: nodes=%d term=%v", baseline.nodes, term)
+	}
+	for _, stage := range []string{"preflight", "dedup"} {
+		t.Run(stage, func(t *testing.T) {
+			fit := newKtdBudget()
+			fit.maxNodes = baseline.nodes
+			if stage == "preflight" {
+				_, stats, term := preflightKimiToolDeclarationsWithBudget(body, fit)
+				if term != nil || stats.BudgetExceeded {
+					t.Fatalf("exact-fit preflight failed: stats=%+v term=%v", stats, term)
+				}
+			} else {
+				out, changed, term, stats := dedupKimiToolDeclarationsWithBudget(body, nil, fit)
+				if term != nil || changed || stats.BudgetExceeded || !bytes.Equal(out, body) {
+					t.Fatalf("exact-fit dedup failed: stats=%+v term=%v", stats, term)
+				}
+			}
+			for _, offset := range []int{1, 2} {
+				b := newKtdBudget()
+				b.maxNodes = baseline.nodes - offset
+				var stats ktdToolDedupStats
+				var term *kimiTerminationResponse
+				if stage == "preflight" {
+					var evidence map[string][]byte
+					evidence, stats, term = preflightKimiToolDeclarationsWithBudget(body, b)
+					if evidence != nil {
+						t.Fatal("budget failure returned partial preflight evidence")
+					}
+				} else {
+					var out []byte
+					var changed bool
+					out, changed, term, stats = dedupKimiToolDeclarationsWithBudget(body, nil, b)
+					if changed || !bytes.Equal(out, body) {
+						t.Fatal("budget failure changed the original body")
+					}
+				}
+				if term == nil || !term.Terminate || term.TerminateScope != "request" || term.StatusCode != 400 || string(term.ResponseBody) != ktdConflictBody || !stats.BudgetExceeded || stats.Conflict != 1 || stats.Changed || stats.Kept != 0 || stats.Dropped != 0 {
+					t.Fatalf("closing-token budget must return constant request-scoped 400 without partial output: offset=%d stats=%+v term=%v", offset, stats, term)
+				}
+			}
+		})
+	}
+}
