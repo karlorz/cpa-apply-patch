@@ -1,0 +1,163 @@
+name: capture-item223-format
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_control:
+        description: Exact approved formatter-capture control commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: item223-format-b4dbc48b
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+  GIT_OPTIONAL_LOCKS: '0'
+  GIT_NO_LAZY_FETCH: '1'
+  GOCACHE: ${{ github.workspace }}/capture-cache/build
+  GOMODCACHE: ${{ github.workspace }}/capture-cache/mod
+  TMPDIR: ${{ github.workspace }}/capture-cache/tmp
+  EVIDENCE_DIR: ${{ github.workspace }}/capture-evidence
+  EXPECTED_CONTROL: ${{ inputs.expected_control }}
+  EXPECTED_SOURCE: b4dbc48b605c2ecbebf3e99178bb2a867a378118
+  EXPECTED_TREE: 1361fdac3d31bcac74ee6fa247b5040120cea8c8
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - name: Admit exact single-attempt dispatch
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          HEAD: ${{ github.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$TMPDIR" "$EVIDENCE_DIR"
+          test "$ATTEMPT" = 1
+          test "$EVENT" = workflow_dispatch
+          test "$REPO" = karlorz/cpa-apply-patch
+          test "$REF" = refs/heads/kimi
+          [[ "$EXPECTED_CONTROL" =~ ^[0-9a-f]{40}$ ]]
+          test "$HEAD" = "$EXPECTED_CONTROL"
+          test "$WORKFLOW_SHA" = "$EXPECTED_CONTROL"
+
+      - name: Checkout exact control
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Checkout preserved exact source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b4dbc48b605c2ecbebf3e99178bb2a867a378118
+          path: src
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Admit source and control before tool setup
+        run: |
+          set -euo pipefail
+          test "$(git -C src rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          test "$(git -C src rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+          test "$(git -C src rev-parse 'HEAD^')" = 1dd3cf399db0dbc0351fbc5b64effef26b544f65
+          test "$(git -C control rev-parse HEAD)" = "$EXPECTED_CONTROL"
+          test "$(git -C control rev-parse 'HEAD^')" = 877dafac6826d765a96800651805a5e56d108b2b
+          test -z "$(git -C src status --porcelain --untracked-files=all)"
+          test -z "$(git -C control status --porcelain --untracked-files=all)"
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          def g(repo, *args):
+              return subprocess.check_output(['git', '-C', repo, *args])
+          hashes = {}
+          for repo in ('src', 'control'):
+              hashes[repo] = {p: hashlib.sha256(open(repo + '/' + p, 'rb').read()).hexdigest() for p in g(repo, 'ls-files', '-z').decode().split('\0') if p}
+          changed = g('control', 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
+          assert changed == ['.github/workflows/capture-item223-format.yml'], changed
+          assert g('control', 'rev-parse', 'HEAD:registry.json').decode().strip() == 'e2dfa627a6d6578bef2d2a7ce3dda8b0af53bf87'
+          open(os.environ['EVIDENCE_DIR'] + '/before.json', 'w').write(json.dumps(hashes, indent=2, sort_keys=True) + '\n')
+          PY
+
+      - name: Setup pinned Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.26.10'
+          cache: false
+
+      - name: Capture exact formatter postimages and idempotence
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(go env GOVERSION)" = go1.26.10
+          test "$(go env GOOS)/$(go env GOARCH)" = linux/arm64
+          python3 - <<'PY'
+          import difflib, hashlib, json, os, pathlib, subprocess
+          ev = pathlib.Path(os.environ['EVIDENCE_DIR'])
+          sha = lambda b: hashlib.sha256(b).hexdigest()
+          tool = pathlib.Path(subprocess.check_output(['go', 'env', 'GOROOT']).decode().strip()) / 'bin/gofmt'
+          assert tool.is_file()
+          before = json.loads((ev / 'before.json').read_text())
+          names = ['main_test.go', 'kimi_tool_dedup.go', 'kimi_tool_dedup_test.go']
+          patch = []
+          records = {}
+          for name in names:
+              pre = pathlib.Path('src', name).read_bytes()
+              assert sha(pre) == before['src'][name]
+              post = subprocess.check_output([str(tool)], input=pre)
+              assert post != pre, name
+              assert subprocess.check_output([str(tool)], input=post) == post, name
+              for folder, data in [('preimages', pre), ('postimages', post)]:
+                  dest = ev / folder / name
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(data)
+              patch.extend(difflib.unified_diff(pre.decode().splitlines(True), post.decode().splitlines(True), fromfile='a/' + name, tofile='b/' + name))
+              records[name] = {'pre_sha256': sha(pre), 'post_sha256': sha(post), 'post_size': len(post), 'idempotent': True}
+          (ev / 'format-only.diff').write_text(''.join(patch))
+          out = {'ok': True, 'source': os.environ['EXPECTED_SOURCE'], 'tree': os.environ['EXPECTED_TREE'], 'control': os.environ['EXPECTED_CONTROL'], 'run_id': os.environ['GITHUB_RUN_ID'], 'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'go_version': subprocess.check_output(['go', 'version']).decode().strip(), 'gofmt_sha256': sha(tool.read_bytes()), 'files': records, 'patch_sha256': sha((ev / 'format-only.diff').read_bytes())}
+          (ev / 'capture.json').write_text(json.dumps(out, indent=2, sort_keys=True) + '\n')
+          print(json.dumps(out, sort_keys=True))
+          PY
+
+      - name: Verify source and control integrity
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          ev = pathlib.Path(os.environ['EVIDENCE_DIR'])
+          before = json.loads((ev / 'before.json').read_text())
+          errors = []
+          for repo, expected in [('src', os.environ['EXPECTED_SOURCE']), ('control', os.environ['EXPECTED_CONTROL'])]:
+              def g(*args):
+                  return subprocess.check_output(['git', '-C', repo, *args])
+              if g('rev-parse', 'HEAD').decode().strip() != expected:
+                  errors.append(repo + ':head')
+              for args in [('diff', '--name-only', 'HEAD'), ('diff', '--cached', '--name-only'), ('ls-files', '--others')]:
+                  if g(*args):
+                      errors.append(repo + ':' + ' '.join(args))
+              for name, digest in before[repo].items():
+                  if hashlib.sha256(pathlib.Path(repo, name).read_bytes()).hexdigest() != digest:
+                      errors.append(repo + ':' + name)
+          (ev / 'integrity.json').write_text(json.dumps({'ok': not errors, 'errors': errors}, indent=2) + '\n')
+          assert not errors, errors
+          PY
+
+      - name: Upload capture and obtainable failure evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: item223-format-capture-${{ github.run_id }}
+          path: capture-evidence
+          if-no-files-found: error
+          retention-days: 14
