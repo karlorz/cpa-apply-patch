@@ -8,11 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       expected_head:
-        description: Exact formatted-final-version sole child of b4dbc48b; future construction grant required
+        description: Exact budget-corrected final-version sole child of b8fb0c53; future construction grant required
         required: true
         type: string
       expected_tree:
-        description: Exact formatted final-version source tree from the hosted three-path capture
+        description: Exact final-version source tree with reviewed closing-token budget correction
         required: true
         type: string
 
@@ -29,11 +29,11 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FINAL_SOURCE_TREE: aff27f47af6186d9bfdb81cef509ad6a60909ff6
+  FINAL_SOURCE_TREE: 4d857e2430de69dce570195eb39c356e0d47df61
   GO_VERSION_PIN: '1.26.10'
   CANDIDATE_VERSION: 0.4.4-kimi.10
-  BASE_PARENT_COMMIT: b4dbc48b605c2ecbebf3e99178bb2a867a378118
-  BASE_PARENT_TREE: 1361fdac3d31bcac74ee6fa247b5040120cea8c8
+  BASE_PARENT_COMMIT: b8fb0c53c268f59762595cb650d4404f3b43b21a
+  BASE_PARENT_TREE: aff27f47af6186d9bfdb81cef509ad6a60909ff6
   HOST_COMMIT: 451fa226b3e6b1e7eb3def52e75604b898d5d44a
   HOST_TREE: 74e1e49023e1a3dc96a4872d0f58262c936e887f
   GOTOOLCHAIN: local
@@ -108,7 +108,7 @@ jobs:
             : > "$EVIDENCE_DIR/$f"
           done
 
-      - name: Exact commit/tree/direct-parent b4dbc48b sole-child admission before any output in src
+      - name: Exact commit/tree/direct-parent b8fb0c53 sole-child admission before any output in src
         id: admission
         env:
           EXPECTED_HEAD: ${{ inputs.expected_head }}
@@ -124,7 +124,7 @@ jobs:
           test "$EXPECTED_TREE" = "$FINAL_SOURCE_TREE"
           python3 - <<'PY'
           import hashlib, json, os, subprocess
-          expected = {'kimi_tool_dedup.go': {'pre_blob': '31aeeda03032b847cf77123312bf7088876b91c2', 'post_blob': '1d852c122ba50b982ffe55742e81ad43e72476da', 'post_sha256': '205093109aeb6df57dace26575dde4a87dc7545f58797e5757a1ea01b266b764'}, 'kimi_tool_dedup_test.go': {'pre_blob': '7972484c8e30e838b28e414595cc47626bc9406a', 'post_blob': '0aef4661ff3bb4790725d38ae48d4287c7742734', 'post_sha256': '216ab942ea808699e409ffa292ea41e1974bd20ec9b3d120b994e0d5c36efd45'}, 'main_test.go': {'pre_blob': '729b0194ac83a5d1ae735455baf04def39f7ddb6', 'post_blob': '1d71fcbe9a50c9e21344bf69641b51731b788a5f', 'post_sha256': '46cc7a4146f3ca65e0fbf30be2917a30eb915359cdddf0b4a8c79ebce5fb8ab8'}}
+          expected = {'kimi_tool_dedup.go': {'pre_blob': '1d852c122ba50b982ffe55742e81ad43e72476da', 'post_blob': '8a7519d505c6d9572994013945bb3ba446cf51d0', 'post_sha256': '0ead26a16669e0c840f1762748996949e19cf55047e1f1139a42351957b1001c'}, 'kimi_tool_dedup_test.go': {'pre_blob': '0aef4661ff3bb4790725d38ae48d4287c7742734', 'post_blob': 'a799f96a1c9404e95ddabd680152d19a5cb0ec43', 'post_sha256': '48c4d72ca32c16fdf6cecdda0b5ca7703338d9e2c2bf3844213d3772157edd88'}}
           def git(*args):
               return subprocess.check_output(['git', '-C', 'src', *args])
           changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
@@ -133,7 +133,7 @@ jobs:
               assert git('rev-parse', 'HEAD^:' + rel).decode().strip() == pins['pre_blob'], rel
               assert git('rev-parse', 'HEAD:' + rel).decode().strip() == pins['post_blob'], rel
               assert hashlib.sha256(open('src/' + rel, 'rb').read()).hexdigest() == pins['post_sha256'], rel
-          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'three_format_blob_delta_verified': True}
+          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'two_budget_blob_delta_verified': True}
           open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-source-admission.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
           print(json.dumps(receipt, sort_keys=True))
           PY
@@ -151,11 +151,11 @@ jobs:
               'untracked_files_including_ignored_before_outputs': [],
               'candidate_head': os.environ['EXPECTED_HEAD'],
               'candidate_tree': os.environ['EXPECTED_TREE'],
-              'parent_commit': 'b4dbc48b605c2ecbebf3e99178bb2a867a378118',
-              'base_tree': '1361fdac3d31bcac74ee6fa247b5040120cea8c8',
-              'admission_contract': 'formatted_final_version_child_b4dbc48b_exact_tree',
+              'parent_commit': 'b8fb0c53c268f59762595cb650d4404f3b43b21a',
+              'base_tree': 'aff27f47af6186d9bfdb81cef509ad6a60909ff6',
+              'admission_contract': 'budget_corrected_final_version_child_b8fb0c53_exact_tree',
               'direct_base_only': True,
-              'requires_exact_child_of_preserved_final_source': True,
+              'requires_exact_child_of_preserved_formatted_source': True,
               'frozen_v2_commit_preserved': 'd86597d8747c2e16c1316480f87b5a3604fdbc5c',
               'construction_grant_separate': True,
               'execution_route_authorized_by_this_workflow': False,
@@ -164,7 +164,7 @@ jobs:
           open(os.path.join(os.environ['EVIDENCE_DIR'], 'admission.json'), 'w').write(json.dumps(out, indent=2, sort_keys=True) + '\n')
           PY
 
-      - name: Source contract, 15 unit test list, and fakewire fixture-ledger static agreement
+      - name: Source contract, 16 unit test list, and fakewire fixture-ledger static agreement
         id: source_contract
         working-directory: src
         env:
@@ -238,6 +238,7 @@ jobs:
               'TestKimiToolDedupHostEmittedNameCollisionKeys',
               'TestKimiToolDedupContainerAndWrapperValidation',
               'TestKimiToolDedupSharedBudgetBoundaries',
+              'TestKimiToolDedupClosingTokenBudgetErrorClassification',
           ]
           for name in required_tests:
               assert ('func ' + name + '(t *testing.T)') in test_src, name
@@ -298,7 +299,7 @@ jobs:
           ctx = {
               'candidate_head': head,
               'candidate_tree': tree,
-              'parent_commit': 'b4dbc48b605c2ecbebf3e99178bb2a867a378118',
+              'parent_commit': 'b8fb0c53c268f59762595cb650d4404f3b43b21a',
               'workflow_sha256': hashlib.sha256(wf_bytes).hexdigest(),
               'source_file_sha256': {fn: hashlib.sha256(open(fn, 'rb').read()).hexdigest() for fn in files},
               'control_commit': os.environ['CONTROL_COMMIT'],
@@ -350,10 +351,11 @@ jobs:
           set -euo pipefail
           go vet ./... 2>&1 | tee "$EVIDENCE_DIR/vet.log"
 
-      - name: Unit tests with exact top-level PASS ledger (15 authored tests executed here on hosted runner)
+      - name: Unit tests with exact top-level PASS ledger (16 authored tests executed here on hosted runner)
         id: unit_step
         working-directory: src
         run: |
+          set +e
           set -uo pipefail
           go test -v -count=1 ./... 2>&1 | tee "$EVIDENCE_DIR/unit-test.log"
           go_rc=${PIPESTATUS[0]}
@@ -364,7 +366,7 @@ jobs:
           log = open(os.path.join(ev, 'unit-test.log'), encoding='utf-8', errors='replace').read()
           names = open(os.path.join(ev, 'required-unit-tests.txt')).read().splitlines()
           per = {}
-          ok = int(os.environ['GO_RC']) == 0 and len(names) == 15
+          ok = int(os.environ['GO_RC']) == 0 and len(names) == 16
           for n in names:
               pc = len(re.findall(r'^--- PASS: ' + re.escape(n) + r'(\s|$)', log, re.M))
               fc = len(re.findall(r'^--- FAIL: ' + re.escape(n) + r'(\s|$)', log, re.M))
@@ -607,7 +609,7 @@ jobs:
             : > "$EVIDENCE_DIR/$f"
           done
 
-      - name: Exact commit/tree/direct-parent b4dbc48b sole-child admission for host job
+      - name: Exact commit/tree/direct-parent b8fb0c53 sole-child admission for host job
         id: admission
         env:
           EXPECTED_HEAD: ${{ inputs.expected_head }}
@@ -621,7 +623,7 @@ jobs:
           test "$EXPECTED_TREE" = "$FINAL_SOURCE_TREE"
           python3 - <<'PY'
           import hashlib, json, os, subprocess
-          expected = {'kimi_tool_dedup.go': {'pre_blob': '31aeeda03032b847cf77123312bf7088876b91c2', 'post_blob': '1d852c122ba50b982ffe55742e81ad43e72476da', 'post_sha256': '205093109aeb6df57dace26575dde4a87dc7545f58797e5757a1ea01b266b764'}, 'kimi_tool_dedup_test.go': {'pre_blob': '7972484c8e30e838b28e414595cc47626bc9406a', 'post_blob': '0aef4661ff3bb4790725d38ae48d4287c7742734', 'post_sha256': '216ab942ea808699e409ffa292ea41e1974bd20ec9b3d120b994e0d5c36efd45'}, 'main_test.go': {'pre_blob': '729b0194ac83a5d1ae735455baf04def39f7ddb6', 'post_blob': '1d71fcbe9a50c9e21344bf69641b51731b788a5f', 'post_sha256': '46cc7a4146f3ca65e0fbf30be2917a30eb915359cdddf0b4a8c79ebce5fb8ab8'}}
+          expected = {'kimi_tool_dedup.go': {'pre_blob': '1d852c122ba50b982ffe55742e81ad43e72476da', 'post_blob': '8a7519d505c6d9572994013945bb3ba446cf51d0', 'post_sha256': '0ead26a16669e0c840f1762748996949e19cf55047e1f1139a42351957b1001c'}, 'kimi_tool_dedup_test.go': {'pre_blob': '0aef4661ff3bb4790725d38ae48d4287c7742734', 'post_blob': 'a799f96a1c9404e95ddabd680152d19a5cb0ec43', 'post_sha256': '48c4d72ca32c16fdf6cecdda0b5ca7703338d9e2c2bf3844213d3772157edd88'}}
           def git(*args):
               return subprocess.check_output(['git', '-C', 'src', *args])
           changed = git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').decode().splitlines()
@@ -630,7 +632,7 @@ jobs:
               assert git('rev-parse', 'HEAD^:' + rel).decode().strip() == pins['pre_blob'], rel
               assert git('rev-parse', 'HEAD:' + rel).decode().strip() == pins['post_blob'], rel
               assert hashlib.sha256(open('src/' + rel, 'rb').read()).hexdigest() == pins['post_sha256'], rel
-          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'three_format_blob_delta_verified': True}
+          receipt = {'control_commit': os.environ['CONTROL_COMMIT'], 'source_head': os.environ['EXPECTED_HEAD'], 'source_tree': os.environ['EXPECTED_TREE'], 'sole_parent': os.environ['BASE_PARENT_COMMIT'], 'two_budget_blob_delta_verified': True}
           open(os.path.join(os.environ['EVIDENCE_DIR'], 'final-source-admission.json'), 'w').write(json.dumps(receipt, sort_keys=True) + '\n')
           print(json.dumps(receipt, sort_keys=True))
           PY
@@ -647,10 +649,10 @@ jobs:
               'clean_checkout_verified': True,
               'candidate_head': os.environ['EXPECTED_HEAD'],
               'candidate_tree': os.environ['EXPECTED_TREE'],
-              'parent_commit': os.environ.get('BASE_PARENT_COMMIT', 'b4dbc48b605c2ecbebf3e99178bb2a867a378118'),
-              'admission_contract': 'formatted_final_version_child_b4dbc48b_exact_tree',
+              'parent_commit': os.environ.get('BASE_PARENT_COMMIT', 'b8fb0c53c268f59762595cb650d4404f3b43b21a'),
+              'admission_contract': 'budget_corrected_final_version_child_b8fb0c53_exact_tree',
               'direct_base_only': True,
-              'requires_exact_child_of_preserved_final_source': True,
+              'requires_exact_child_of_preserved_formatted_source': True,
               'frozen_v2_commit_preserved': 'd86597d8747c2e16c1316480f87b5a3604fdbc5c',
               'construction_grant_separate': True,
               'untracked_files_including_ignored_before_outputs': [],
