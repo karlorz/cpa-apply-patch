@@ -75,7 +75,7 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4-kimi.9"
+	pluginVersion = "0.4.4-kimi.10"
 )
 
 type pluginConfig struct {
