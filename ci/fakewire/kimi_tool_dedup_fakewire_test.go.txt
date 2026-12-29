@@ -654,7 +654,7 @@ func TestKAPKTDToolDedupStrictUnsafePrecedence(t *testing.T) {
 	beforeAfterGin := f.countHost.after.Load()
 	router := f.ginRouter()
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(payload))
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(payload)))
 	req.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "kimi_agent_context_not_supported") || strings.Contains(rec.Body.String(), "reason") {
