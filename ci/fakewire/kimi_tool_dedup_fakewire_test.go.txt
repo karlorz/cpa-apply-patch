@@ -1,0 +1,666 @@
+//go:build cpa_fakewire_harness && cgo && (linux || darwin)
+
+// Stage into exact host CPA 451fa226b3e6b1e7eb3def52e75604b898d5d44a
+// (tree 74e1e49023e1a3dc96a4872d0f58262c936e887f) at
+// internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go (distinct filename;
+// never overwrites zz_kimi_semantic_guard_host_test.go).
+// Real pluginhost dynamic loader + real KimiExecutor against an in-process
+// loopback httptest upstream + real conductor auth.Manager with 2 fake Kimi
+// credentials and nonzero retry config. No Internet or real credential use.
+package pluginhost_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/interfaces"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	executor "github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
+	openaihandler "github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers/openai"
+	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
+	coreexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	sdkconfig "github.com/router-for-me/CLIProxyAPI/v8/sdk/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+	"gopkg.in/yaml.v3"
+)
+
+const kapktdCandidateVersion = "0.4.4-11"
+
+// Must match ktdConflictBody in plugin kimi_tool_dedup.go byte-for-byte.
+const kapktdWantConflictBody = `{"error":{"message":"Kimi tool declarations contain conflicting or ambiguous definitions for the same tool name.","type":"invalid_request_error","code":"kimi_tool_declaration_conflict","param":"tools"}}`
+
+type kapktdFakeUpstream struct {
+	mu       sync.Mutex
+	requests int
+	bodies   [][]byte
+}
+
+func (u *kapktdFakeUpstream) count() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.requests
+}
+
+func (u *kapktdFakeUpstream) lastBody() []byte {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if len(u.bodies) == 0 {
+		return nil
+	}
+	return bytes.Clone(u.bodies[len(u.bodies)-1])
+}
+
+func (u *kapktdFakeUpstream) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/responses" {
+			http.NotFound(w, r)
+			return
+		}
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "synthetic read error", http.StatusBadRequest)
+			return
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			http.Error(w, "synthetic bad json", http.StatusBadRequest)
+			return
+		}
+		u.mu.Lock()
+		u.requests++
+		u.bodies = append(u.bodies, bytes.Clone(raw))
+		u.mu.Unlock()
+
+		isStream, _ := doc["stream"].(bool)
+		if isStream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("Cache-Control", "no-cache")
+			w.WriteHeader(http.StatusOK)
+			frames := []string{
+				"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_ktd_1\",\"object\":\"response\",\"status\":\"in_progress\",\"model\":\"k3.1-pro\"}}\n\n",
+				"event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_ktd_1\",\"call_id\":\"call_ktd_stream_1\",\"name\":\"exec\",\"arguments\":\"{\\\"input\\\":\\\"echo ktd\\\"}\",\"status\":\"completed\"}}\n\n",
+				"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_ktd_1\",\"object\":\"response\",\"status\":\"completed\",\"model\":\"k3.1-pro\",\"output\":[],\"usage\":{\"input_tokens\":10,\"output_tokens\":4,\"total_tokens\":14}}}\n\n",
+			}
+			for _, f := range frames {
+				_, _ = io.WriteString(w, f)
+			}
+			if fl, ok := w.(http.Flusher); ok {
+				fl.Flush()
+			}
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"id":"resp_ktd_1","object":"response","status":"completed","model":"k3.1-pro","output":[{"type":"message","id":"msg_ktd_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"KTD_FAKE_OK","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}}`)
+	})
+}
+
+type kapktdCountHost struct {
+	*pluginhost.Host
+
+	after atomic.Int64
+}
+
+func (h *kapktdCountHost) InterceptRequestAfterAuth(ctx context.Context, req pluginapi.RequestInterceptRequest) pluginapi.RequestInterceptResponse {
+	h.after.Add(1)
+	return h.Host.InterceptRequestAfterAuth(ctx, req)
+}
+
+func (h *kapktdCountHost) InterceptRequestAfterAuthExcept(ctx context.Context, req pluginapi.RequestInterceptRequest, skip string) pluginapi.RequestInterceptResponse {
+	if strings.TrimSpace(skip) == "" {
+		return h.InterceptRequestAfterAuth(ctx, req)
+	}
+	return h.Host.InterceptRequestAfterAuthExcept(ctx, req, skip)
+}
+
+func kapktdLoadHost(t *testing.T, strict bool, manifest bool) *pluginhost.Host {
+	t.Helper()
+	soPath := strings.TrimSpace(os.Getenv("CPA_KTD_CANDIDATE_SO"))
+	if soPath == "" {
+		soPath = strings.TrimSpace(os.Getenv("CPA_APPLY_PATCH_CANDIDATE_SO"))
+	}
+	if soPath == "" {
+		t.Fatal("CPA_KTD_CANDIDATE_SO must point to the candidate .so artifact")
+	}
+	data, err := os.ReadFile(soPath)
+	if err != nil {
+		t.Fatalf("read candidate .so: %v", err)
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-11"+pluginhost.PluginExtension(runtime.GOOS))
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{}
+	configText := fmt.Sprintf("plugins:\n  enabled: true\n  dir: %q\n  configs:\n    cpa-apply-patch:\n      enabled: true\n      backend_kimi: true\n      models: [\"*\"]\n      tools: [\"apply_patch\", \"exec\"]\n      kimi_agent_message_reject_lossy: %t\n      kimi_agent_message_content_compat: false\n      kimi400_manifest: %t\n", dir, strict, manifest)
+	if err := yaml.Unmarshal([]byte(configText), cfg); err != nil {
+		t.Fatalf("yaml config: %v", err)
+	}
+	host := pluginhost.New()
+	t.Cleanup(host.ShutdownAll)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	host.ApplyConfig(ctx, cfg)
+	if !host.PluginLoaded("cpa-apply-patch") {
+		t.Fatal("candidate plugin not loaded")
+	}
+	found := false
+	for _, info := range host.RegisteredPlugins() {
+		if info.ID != "cpa-apply-patch" {
+			continue
+		}
+		found = true
+		if info.Fused {
+			t.Fatal("candidate plugin is fused")
+		}
+		if info.Metadata.Version != kapktdCandidateVersion {
+			t.Fatalf("candidate plugin version = %q, want %q (candidate metadata version mismatch)", info.Metadata.Version, kapktdCandidateVersion)
+		}
+		t.Logf("KAPKTD_PLUGIN version=%s artifact_sha256=%s", info.Metadata.Version, info.ArtifactSHA256)
+	}
+	if !found {
+		t.Fatal("cpa-apply-patch missing from RegisteredPlugins")
+	}
+	return host
+}
+
+type kapktdConductorFixture struct {
+	handler   *handlers.BaseAPIHandler
+	countHost *kapktdCountHost
+	upstream  *kapktdFakeUpstream
+	server    *httptest.Server
+	model     string
+}
+
+func kapktdRegisterCredential(t *testing.T, ctx context.Context, manager *coreauth.Manager, id, model, baseURL string) {
+	t.Helper()
+	registry.GetGlobalRegistry().RegisterClient(id, "kimi", []*registry.ModelInfo{{ID: model}})
+	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(id) })
+	auth := &coreauth.Auth{
+		ID:         id,
+		Provider:   "kimi",
+		Status:     coreauth.StatusActive,
+		Metadata:   map[string]any{"access_token": "synthetic-offline-token"},
+		Attributes: map[string]string{"base_url": baseURL},
+	}
+	if _, err := manager.Register(ctx, auth); err != nil {
+		t.Fatalf("register fake credential %s: %v", id, err)
+	}
+}
+
+func kapktdNewConductor(t *testing.T, host *pluginhost.Host, model string) *kapktdConductorFixture {
+	t.Helper()
+	up := &kapktdFakeUpstream{}
+	srv := httptest.NewServer(up.handler())
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	manager := coreauth.NewManager(nil, &coreauth.FillFirstSelector{}, nil)
+	manager.SetConfig(&config.Config{})
+	// Nonzero retry budget makes accidental retry/failover observable.
+	manager.SetRetryConfig(2, 0, 2)
+	manager.RegisterExecutor(executor.NewKimiExecutor(&config.Config{}))
+
+	// Two distinct fake Kimi credentials on the same loopback fake upstream so
+	// any credential failover would invoke after-auth and/or HTTP upstream again.
+	kapktdRegisterCredential(t, ctx, manager, model+"-cred-a", model, srv.URL)
+	kapktdRegisterCredential(t, ctx, manager, model+"-cred-b", model, srv.URL)
+
+	countHost := &kapktdCountHost{Host: host}
+	handler := handlers.NewBaseAPIHandlers(&sdkconfig.SDKConfig{}, manager)
+	handler.SetPluginHost(countHost)
+	return &kapktdConductorFixture{handler: handler, countHost: countHost, upstream: up, server: srv, model: model}
+}
+
+func (f *kapktdConductorFixture) ginRouter() *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	up := openaihandler.NewOpenAIResponsesAPIHandler(f.handler)
+	r.POST("/v1/responses", up.Responses)
+	return r
+}
+
+func kapktdDrainStream(t *testing.T, ctx context.Context, dataCh <-chan []byte, errCh <-chan *interfaces.ErrorMessage) ([]byte, []*interfaces.ErrorMessage) {
+	t.Helper()
+	var out bytes.Buffer
+	errs := make([]*interfaces.ErrorMessage, 0)
+	for dataCh != nil || errCh != nil {
+		select {
+		case data, ok := <-dataCh:
+			if !ok {
+				dataCh = nil
+			} else {
+				out.Write(data)
+			}
+		case e, ok := <-errCh:
+			if !ok {
+				errCh = nil
+			} else if e != nil {
+				errs = append(errs, e)
+			}
+		case <-ctx.Done():
+			t.Fatalf("stream drain timeout: %v", ctx.Err())
+		}
+	}
+	return out.Bytes(), errs
+}
+
+func kapktdAssertConflictEMsg(t *testing.T, e *interfaces.ErrorMessage, forbidden ...string) {
+	t.Helper()
+	if e == nil || !e.DirectResponse || e.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected direct HTTP 400 ErrorMessage, got %+v", e)
+	}
+	if !bytes.Equal(e.Body, []byte(kapktdWantConflictBody)) {
+		t.Fatalf("conflict body mismatch:\ngot  %s\nwant %s", string(e.Body), kapktdWantConflictBody)
+	}
+	var term *coreexecutor.RequestTerminatedError
+	if !errors.As(e.Error, &term) || term == nil || term.StatusCode() != http.StatusBadRequest || !bytes.Equal(term.Body, e.Body) {
+		t.Fatal("missing native conductor RequestTerminatedError provenance on 400 conflict")
+	}
+	if !strings.Contains(strings.ToLower(e.Headers.Get("Content-Type")), "application/json") {
+		t.Fatalf("conflict Content-Type = %q", e.Headers.Get("Content-Type"))
+	}
+	for _, s := range forbidden {
+		if s != "" && bytes.Contains(e.Body, []byte(s)) {
+			t.Fatalf("conflict body leaked forbidden marker %q", s)
+		}
+	}
+}
+
+func kapktdNamedFunctionCount(arr any, name string) int {
+	list, ok := arr.([]any)
+	if !ok {
+		return -1
+	}
+	n := 0
+	for _, item := range list {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if m["name"] == name {
+			n++
+		}
+	}
+	return n
+}
+
+func kapktdRunEquivalentFinalWireCase(t *testing.T, strict bool, wantSchema uint32) {
+	t.Helper()
+	host := kapktdLoadHost(t, strict, false)
+	sv, ok := pluginhost.KAPKTDPluginSchemaVersion(host, "cpa-apply-patch")
+	if !ok || sv != wantSchema {
+		t.Fatalf("negotiated host plugin SchemaVersion = %d (ok=%v), want %d", sv, ok, wantSchema)
+	}
+	model := fmt.Sprintf("kimi-ktd-wire-s%d", wantSchema)
+	f := kapktdNewConductor(t, host, model)
+
+	fnA := `{"type":"function","name":"fn_wire_dup","description":"wire alpha","parameters":{"type":"object","properties":{"a":{"type":"string"}}},"strict":false}`
+	fnADup := `{"parameters":{"properties":{"a":{"type":"string"}},"type":"object"},"description":"wire alpha","type":"function","name":"fn_wire_dup","strict":false}`
+	fnB := `{"type":"function","name":"fn_wire_unique","description":"wire beta","parameters":{"type":"object","properties":{}}}`
+	payload := `{"model":"` + model + `","stream":false,"tools":[` + fnA + `,` + fnADup + `,` + fnB + `],` +
+		`"additional_tools":[` + fnA + `],"input":[` +
+		`{"type":"additional_tools","tools":[` + fnA + `,{"type":"namespace","name":"ns_wire_keep","tools":[{"type":"function","name":"ns_fn","description":"d","parameters":{"type":"object"}},{"type":"function","name":"ns_fn","description":"d","parameters":{"type":"object"}}]}]},` +
+		`{"type":"function_call","id":"fc_wire_1","call_id":"call_wire_keep_1","name":"fn_wire_unique","arguments":"{}"},` +
+		`{"type":"function_call_output","id":"fco_wire_1","call_id":"call_wire_keep_1","output":"WIRE_TOOL_OUTPUT_KEEP"},` +
+		`{"type":"message","role":"user","content":[{"type":"input_text","text":"WIRE_USER_TEXT_KEEP"}]}]}`
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	respBody, _, eMsg := f.handler.ExecuteWithAuthManager(ctx, "openai-response", model, []byte(payload), "")
+	if eMsg != nil {
+		t.Fatalf("unexpected nonstream error status=%d body=%s", eMsg.StatusCode, string(eMsg.Body))
+	}
+	if !bytes.Contains(respBody, []byte("KTD_FAKE_OK")) {
+		t.Fatalf("nonstream response not from real KimiExecutor loopback wire: %s", string(respBody))
+	}
+	if got := f.upstream.count(); got != 1 {
+		t.Fatalf("expected exactly 1 upstream HTTP request, got %d", got)
+	}
+	if got := f.countHost.after.Load(); got != 1 {
+		t.Fatalf("expected afterAuth called once (no retry/failover), got %d", got)
+	}
+
+	finalWire := f.upstream.lastBody()
+	if len(finalWire) == 0 {
+		t.Fatal("fake upstream captured empty final wire body")
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(finalWire, &doc); err != nil {
+		t.Fatalf("final wire invalid JSON: %v", err)
+	}
+	if n := kapktdNamedFunctionCount(doc["tools"], "fn_wire_dup"); n != 1 {
+		t.Fatalf("final wire top-level tools must have fn_wire_dup once, got count %d (tools=%v)", n, doc["tools"])
+	}
+	if n := kapktdNamedFunctionCount(doc["tools"], "fn_wire_unique"); n != 1 {
+		t.Fatalf("final wire top-level tools must have fn_wire_unique once, got count %d", n)
+	}
+	if len(doc["tools"].([]any)) != 2 {
+		t.Fatalf("final wire top-level tools length = %d, want 2", len(doc["tools"].([]any)))
+	}
+	if addList, ok := doc["additional_tools"].([]any); ok && len(addList) != 0 {
+		t.Fatalf("final wire root additional_tools duplicates not removed: %v", addList)
+	}
+	inList, ok := doc["input"].([]any)
+	if !ok || len(inList) != 4 {
+		t.Fatalf("final wire input item count changed: %v", doc["input"])
+	}
+	foundNSLeaf := false
+	foundCallID := false
+	foundOutput := false
+	foundUserText := false
+	for _, rawItem := range inList {
+		m, ok := rawItem.(map[string]any)
+		if !ok {
+			continue
+		}
+		if m["call_id"] == "call_wire_keep_1" {
+			switch m["type"] {
+			case "function_call":
+				foundCallID = true
+			case "function_call_output":
+				foundOutput = true
+				if m["output"] != "WIRE_TOOL_OUTPUT_KEEP" {
+					t.Fatalf("tool output text altered on wire: %v", m["output"])
+				}
+			}
+		}
+		if m["type"] == "additional_tools" {
+			toolsArr, _ := m["tools"].([]any)
+			for _, rawT := range toolsArr {
+				tm, _ := rawT.(map[string]any)
+				if tm["type"] == "namespace" && tm["name"] == "ns_wire_keep" {
+					nested, _ := tm["tools"].([]any)
+					if len(nested) == 1 {
+						foundNSLeaf = true
+					}
+				}
+			}
+		}
+		if m["type"] == "message" {
+			if b, _ := json.Marshal(m["content"]); bytes.Contains(b, []byte("WIRE_USER_TEXT_KEEP")) {
+				foundUserText = true
+			}
+		}
+	}
+	if !foundNSLeaf || !foundCallID || !foundOutput || !foundUserText {
+		t.Fatalf("final wire namespace/input/call_id preservation failed: nsLeaf=%v call=%v out=%v user=%v", foundNSLeaf, foundCallID, foundOutput, foundUserText)
+	}
+	// Survivor description/strict fields preserved (host schema normalizer only touches parameters).
+	topTools := doc["tools"].([]any)
+	foundSurvivorMeta := false
+	for _, rawT := range topTools {
+		tm := rawT.(map[string]any)
+		if tm["name"] == "fn_wire_dup" && tm["description"] == "wire alpha" && tm["strict"] == false {
+			foundSurvivorMeta = true
+		}
+	}
+	if !foundSurvivorMeta {
+		t.Fatalf("survivor tool description/strict metadata not preserved on final wire: %v", doc["tools"])
+	}
+}
+
+func kapktdRunStreamFinalWireCase(t *testing.T, strict bool, wantSchema uint32) {
+	t.Helper()
+	host := kapktdLoadHost(t, strict, false)
+	sv, ok := pluginhost.KAPKTDPluginSchemaVersion(host, "cpa-apply-patch")
+	if !ok || sv != wantSchema {
+		t.Fatalf("stream case negotiated SchemaVersion = %d (ok=%v), want %d", sv, ok, wantSchema)
+	}
+	model := fmt.Sprintf("kimi-ktd-stream-s%d", wantSchema)
+	f := kapktdNewConductor(t, host, model)
+
+	execTool := `{"type":"custom","name":"exec","description":"run shell"}`
+	payload := `{"model":"` + model + `","stream":true,"tools":[` + execTool + `,` + execTool + `],` +
+		`"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"STREAM_USER_TEXT"}]}]}`
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	dataCh, _, errCh := f.handler.ExecuteStreamWithAuthManager(ctx, "openai-response", model, []byte(payload), "")
+	out, errs := kapktdDrainStream(t, ctx, dataCh, errCh)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected stream errors: count=%d firstStatus=%d firstBody=%s", len(errs), errs[0].StatusCode, string(errs[0].Body))
+	}
+	if got := f.upstream.count(); got != 1 {
+		t.Fatalf("expected exactly 1 upstream stream HTTP request, got %d", got)
+	}
+	if got := f.countHost.after.Load(); got != 1 {
+		t.Fatalf("expected afterAuth once on stream, got %d", got)
+	}
+	finalWire := f.upstream.lastBody()
+	var doc map[string]any
+	if err := json.Unmarshal(finalWire, &doc); err != nil {
+		t.Fatalf("stream final wire JSON decode: %v", err)
+	}
+	if isStream, _ := doc["stream"].(bool); !isStream {
+		t.Fatalf("upstream final wire must carry stream=true: %s", string(finalWire))
+	}
+	if n := kapktdNamedFunctionCount(doc["tools"], "exec"); n != 1 || len(doc["tools"].([]any)) != 1 {
+		t.Fatalf("final stream wire must carry one bridged exec tool after dedup: %v", doc["tools"])
+	}
+	firstTool := doc["tools"].([]any)[0].(map[string]any)
+	if firstTool["type"] != "function" {
+		t.Fatalf("bridged exec on final wire must be type function, got %v", firstTool["type"])
+	}
+	if !bytes.Contains(out, []byte("custom_tool_call")) || !bytes.Contains(out, []byte("call_ktd_stream_1")) {
+		t.Fatalf("downstream stream did not preserve custom_tool_call restore after dedup:\n%s", string(out))
+	}
+}
+
+// Subtest IDs below use exact underscore-only literals (no spaces or slashes)
+// so go test -json Test paths equal the exact workflow PASS ledger paths.
+func TestKAPKTDToolDedupEquivalentFinalWire(t *testing.T) {
+	t.Run("schemaVersion1_strict_off", func(t *testing.T) { kapktdRunEquivalentFinalWireCase(t, false, 1) })
+	t.Run("schemaVersion2_strict_on", func(t *testing.T) { kapktdRunEquivalentFinalWireCase(t, true, 2) })
+}
+
+func TestKAPKTDToolDedupStreamFinalWireAndRestore(t *testing.T) {
+	t.Run("schemaVersion1_strict_off", func(t *testing.T) { kapktdRunStreamFinalWireCase(t, false, 1) })
+	t.Run("schemaVersion2_strict_on", func(t *testing.T) { kapktdRunStreamFinalWireCase(t, true, 2) })
+}
+
+func TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry(t *testing.T) {
+	modes := []struct {
+		name   string
+		strict bool
+		schema uint32
+	}{
+		{"schemaVersion1_strict_off", false, 1},
+		{"schemaVersion2_strict_on", true, 2},
+	}
+	conflicts := []struct {
+		name string
+		tool string
+		leak string
+	}{
+		{
+			name: "description_conflict",
+			tool: `[{"type":"function","name":"kapktd_conflict_secret_name","description":"SENTINEL_CONFLICT_ONE_a"},{"type":"function","name":"kapktd_conflict_secret_name","description":"SENTINEL_CONFLICT_TWO_b"}]`,
+			leak: "SENTINEL_CONFLICT_ONE_a",
+		},
+		{
+			name: "parameters_conflict",
+			tool: `[{"type":"function","name":"kapktd_param_secret","parameters":{"type":"object","properties":{"x":{"type":"string"}}}},{"type":"function","name":"kapktd_param_secret","parameters":{"type":"object","properties":{"x":{"type":"number"}}}}]`,
+			leak: "kapktd_param_secret",
+		},
+		{
+			name: "duplicate_key_uncertainty",
+			tool: `[{"type":"function","name":"kapktd_dupkey_secret","description":"a","description":"b"}]`,
+			leak: "kapktd_dupkey_secret",
+		},
+		{
+			// Bridged exec custom tools: bridge customToolAsFunction erases format,
+			// so only pre-plugin preflight original comparison catches this.
+			name: "bridged_exec_grammar_vs_text",
+			tool: `[{"type":"custom","name":"exec","description":"run shell","format":{"type":"grammar","syntax":"lark","definition":"SENTINEL_HOST_EXEC_GRAMMAR start: /a+/"}},{"type":"custom","name":"exec","description":"run shell","format":{"type":"text"}}]`,
+			leak: "SENTINEL_HOST_EXEC_GRAMMAR",
+		},
+		{
+			// Bridged apply_patch custom vs function original declarations must
+			// never become mergeable through custom bridge conversion.
+			name: "bridged_apply_patch_custom_vs_function",
+			tool: `[{"type":"custom","name":"apply_patch","description":"SENTINEL_HOST_PATCH_CUSTOM"},{"type":"function","name":"apply_patch","description":"SENTINEL_HOST_PATCH_FN"}]`,
+			leak: "SENTINEL_HOST_PATCH_CUSTOM",
+		},
+	}
+
+	for _, mode := range modes {
+		mode := mode
+		t.Run(mode.name, func(t *testing.T) {
+			host := kapktdLoadHost(t, mode.strict, false)
+			sv, ok := pluginhost.KAPKTDPluginSchemaVersion(host, "cpa-apply-patch")
+			if !ok || sv != mode.schema {
+				t.Fatalf("negotiated SchemaVersion = %d (ok=%v), want %d", sv, ok, mode.schema)
+			}
+			model := "kimi-ktd-conflict-" + strings.ToLower(strings.ReplaceAll(mode.name, "_", "-"))
+			f := kapktdNewConductor(t, host, model)
+
+			for i, c := range conflicts {
+				c := c
+				t.Run(c.name, func(t *testing.T) {
+					beforeUp := f.upstream.count()
+					beforeAfter := f.countHost.after.Load()
+					body := `{"model":"` + model + `","stream":false,"tools":` + c.tool + `,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"conflict input"}]}]}`
+					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+					defer cancel()
+
+					_, _, eMsg := f.handler.ExecuteWithAuthManager(ctx, "openai-response", model, []byte(body), "")
+					kapktdAssertConflictEMsg(t, eMsg, c.leak, "kapktd_conflict_secret_name")
+					if f.upstream.count() != beforeUp {
+						t.Fatalf("conflict must cause ZERO upstream requests: before=%d after=%d", beforeUp, f.upstream.count())
+					}
+					if d := f.countHost.after.Load() - beforeAfter; d != 1 {
+						t.Fatalf("conductor must not retry/fail over on conflict: afterAuth delta=%d, want 1", d)
+					}
+					t.Logf("KAPKTD_CONFLICT_ZERO_UPSTREAM index=%d afterDelta=1 upstreamDelta=0", i)
+				})
+			}
+
+			t.Run("stream_conflict_zero_upstream_no_retry", func(t *testing.T) {
+				beforeUp := f.upstream.count()
+				beforeAfter := f.countHost.after.Load()
+				body := `{"model":"` + model + `","stream":true,"tools":` + conflicts[0].tool + `,"input":"hi"}`
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				dataCh, _, errCh := f.handler.ExecuteStreamWithAuthManager(ctx, "openai-response", model, []byte(body), "")
+				out, errs := kapktdDrainStream(t, ctx, dataCh, errCh)
+				if len(out) != 0 || len(errs) != 1 {
+					t.Fatalf("blocked stream must emit 0 data chunks and exactly 1 error, got outLen=%d errs=%d", len(out), len(errs))
+				}
+				kapktdAssertConflictEMsg(t, errs[0], conflicts[0].leak)
+				if f.upstream.count() != beforeUp || f.countHost.after.Load()-beforeAfter != 1 {
+					t.Fatalf("stream conflict upstream/afterAuth delta mismatch: up=%d afterDelta=%d", f.upstream.count()-beforeUp, f.countHost.after.Load()-beforeAfter)
+				}
+			})
+
+			t.Run("gin_http_constant_redacted_400", func(t *testing.T) {
+				beforeUp := f.upstream.count()
+				beforeAfter := f.countHost.after.Load()
+				router := f.ginRouter()
+				body := `{"model":"` + model + `","stream":false,"tools":` + conflicts[0].tool + `,"input":"hi"}`
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(body)))
+				req.Header.Set("Content-Type", "application/json")
+				router.ServeHTTP(rec, req)
+				if rec.Code != http.StatusBadRequest {
+					t.Fatalf("Gin HTTP status = %d, want 400 (body=%s)", rec.Code, rec.Body.String())
+				}
+				if rec.Body.String() != kapktdWantConflictBody {
+					t.Fatalf("Gin HTTP 400 wire body not exact constant body:\ngot  %s\nwant %s", rec.Body.String(), kapktdWantConflictBody)
+				}
+				if f.upstream.count() != beforeUp || f.countHost.after.Load()-beforeAfter != 1 {
+					t.Fatalf("Gin HTTP 400 must have zero upstream and no retry: upDelta=%d afterDelta=%d", f.upstream.count()-beforeUp, f.countHost.after.Load()-beforeAfter)
+				}
+			})
+		})
+	}
+}
+
+func TestKAPKTDToolDedupStrictUnsafePrecedence(t *testing.T) {
+	host := kapktdLoadHost(t, true, false)
+	sv, ok := pluginhost.KAPKTDPluginSchemaVersion(host, "cpa-apply-patch")
+	if !ok || sv != 2 {
+		t.Fatalf("strict mode negotiated SchemaVersion = %d (ok=%v), want 2", sv, ok)
+	}
+	model := "kimi-ktd-strict-precedence"
+	f := kapktdNewConductor(t, host, model)
+
+	payload := `{"model":"` + model + `","stream":false,"tools":[` +
+		`{"type":"function","name":"strict_conf_tool","description":"D1"},{"type":"function","name":"strict_conf_tool","description":"D2"}],` +
+		`"input":[{"type":"agent_message","author":"w","recipient":"m","content":[{"type":"encrypted_content","encrypted_content":"OPAQUE_STRICT_SECRET_555"}]}]}`
+
+	beforeUp := f.upstream.count()
+	beforeAfter := f.countHost.after.Load()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	_, _, eMsg := f.handler.ExecuteWithAuthManager(ctx, "openai-response", model, []byte(payload), "")
+	if eMsg == nil || eMsg.StatusCode != http.StatusUnprocessableEntity || !eMsg.DirectResponse {
+		t.Fatalf("strict unsafe must win with direct 422 before dedup 400, got %+v", eMsg)
+	}
+	if !bytes.Contains(eMsg.Body, []byte("kimi_agent_context_not_supported")) || bytes.Contains(eMsg.Body, []byte("kimi_tool_declaration_conflict")) {
+		t.Fatalf("strict unsafe error body wrong: %s", string(eMsg.Body))
+	}
+	if bytes.Contains(eMsg.Body, []byte("OPAQUE_STRICT_SECRET_555")) || bytes.Contains(eMsg.Body, []byte("strict_conf_tool")) {
+		t.Fatalf("strict 422 leaked secret or tool name: %s", string(eMsg.Body))
+	}
+	var term *coreexecutor.RequestTerminatedError
+	if !errors.As(eMsg.Error, &term) || term == nil || term.HTTPStatus != http.StatusUnprocessableEntity {
+		t.Fatal("strict 422 lost native conductor RequestTerminatedError provenance")
+	}
+	if f.upstream.count() != beforeUp || f.countHost.after.Load()-beforeAfter != 1 {
+		t.Fatalf("strict unsafe nonstream must cause zero upstream and no retry: upDelta=%d afterDelta=%d", f.upstream.count()-beforeUp, f.countHost.after.Load()-beforeAfter)
+	}
+
+	// Stream strict-unsafe precedence as well.
+	beforeUpStream := f.upstream.count()
+	beforeAfterStream := f.countHost.after.Load()
+	streamPayload := []byte(strings.Replace(payload, `"stream":false`, `"stream":true`, 1))
+	dataCh, _, errCh := f.handler.ExecuteStreamWithAuthManager(ctx, "openai-response", model, streamPayload, "")
+	out, errs := kapktdDrainStream(t, ctx, dataCh, errCh)
+	if len(out) != 0 || len(errs) != 1 || errs[0].StatusCode != http.StatusUnprocessableEntity || !bytes.Contains(errs[0].Body, []byte("kimi_agent_context_not_supported")) {
+		t.Fatalf("stream strict unsafe precedence failed: outLen=%d errs=%d", len(out), len(errs))
+	}
+	if f.upstream.count() != beforeUpStream || f.countHost.after.Load()-beforeAfterStream != 1 {
+		t.Fatalf("stream strict unsafe must have zero upstream and no retry: upDelta=%d afterDelta=%d", f.upstream.count()-beforeUpStream, f.countHost.after.Load()-beforeAfterStream)
+	}
+
+	// Gin HTTP wire: canonical reserved 422 body (reason stripped by host reserved filter).
+	beforeUpGin := f.upstream.count()
+	beforeAfterGin := f.countHost.after.Load()
+	router := f.ginRouter()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(payload)))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "kimi_agent_context_not_supported") || strings.Contains(rec.Body.String(), "reason") {
+		t.Fatalf("Gin HTTP strict 422 canonical body mismatch: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if f.upstream.count() != beforeUpGin || f.countHost.after.Load()-beforeAfterGin != 1 {
+		t.Fatalf("Gin strict 422 must have zero upstream and no retry: upDelta=%d afterDelta=%d", f.upstream.count()-beforeUpGin, f.countHost.after.Load()-beforeAfterGin)
+	}
+}

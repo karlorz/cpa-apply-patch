@@ -1,0 +1,20 @@
+//go:build cpa_fakewire_harness && cgo && (linux || darwin)
+
+// Stage into exact host CPA 451fa226b3e6b1e7eb3def52e75604b898d5d44a
+// internal/pluginhost/zz_kap_ktd_schema_probe_test.go (distinct filename; never
+// overwrites zz_kimi_semantic_guard_host_test.go). Test-only build tag.
+package pluginhost
+
+// KAPKTDPluginSchemaVersion reads the host-negotiated RPC schema version stored
+// on capabilityRecord.plugin.SchemaVersion for an active non-fused plugin id.
+func KAPKTDPluginSchemaVersion(h *Host, id string) (uint32, bool) {
+	if h == nil {
+		return 0, false
+	}
+	for _, record := range h.activeRecords() {
+		if record.id == id && !h.isPluginFused(record.id) {
+			return record.plugin.SchemaVersion, true
+		}
+	}
+	return 0, false
+}

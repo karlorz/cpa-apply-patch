@@ -75,44 +75,61 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4-kimi.5"
+	pluginVersion = "0.4.4-11"
 )
 
 type pluginConfig struct {
-	Enabled       bool     `yaml:"enabled"`
-	BackendClaude bool     `yaml:"backend_claude"`
-	BackendXAI    bool     `yaml:"backend_xai"`
-	BackendKimi   bool     `yaml:"backend_kimi"`
-	Models        []string `yaml:"models"`
-	Tools         []string `yaml:"tools"`
+	Enabled                 bool     `yaml:"enabled"`
+	BackendClaude           bool     `yaml:"backend_claude"`
+	BackendXAI              bool     `yaml:"backend_xai"`
+	BackendKimi             bool     `yaml:"backend_kimi"`
+	Models                  []string `yaml:"models"`
+	Tools                   []string `yaml:"tools"`
+	RepairOrphanToolOutputs bool     `yaml:"repair_orphan_tool_outputs"`
 	// DebugStreamTiming logs per-chunk normalize latency to stderr when true.
-	DebugStreamTiming bool `yaml:"debug_stream_timing"`
+	DebugStreamTiming             bool `yaml:"debug_stream_timing"`
+	Kimi400Manifest               bool `yaml:"kimi400_manifest"`
+	KimiReasoningInputCompat      bool `yaml:"kimi_reasoning_input_compat"`
+	KimiAgentMessageContentCompat bool `yaml:"kimi_agent_message_content_compat"`
+	KimiAgentMessageRejectLossy   bool `yaml:"kimi_agent_message_reject_lossy"`
 }
 
 func defaultPluginConfig() pluginConfig {
 	return pluginConfig{
-		Enabled:           true,
-		BackendClaude:     true,
-		BackendXAI:        true,
-		BackendKimi:       true,
-		Models:            []string{"*"},
-		Tools:             []string{"apply_patch"},
-		DebugStreamTiming: false,
+		Enabled:                       true,
+		BackendClaude:                 true,
+		BackendXAI:                    true,
+		BackendKimi:                   true,
+		Models:                        []string{"*"},
+		Tools:                         []string{"apply_patch"},
+		RepairOrphanToolOutputs:       false,
+		DebugStreamTiming:             false,
+		Kimi400Manifest:               false,
+		KimiReasoningInputCompat:      false,
+		KimiAgentMessageContentCompat: false,
 	}
 }
 
 // configOverlay lets absent boolean keys keep defaults instead of yaml false.
 type configOverlay struct {
-	Enabled           *bool    `yaml:"enabled"`
-	BackendClaude     *bool    `yaml:"backend_claude"`
-	BackendXAI        *bool    `yaml:"backend_xai"`
-	BackendKimi       *bool    `yaml:"backend_kimi"`
-	Models            []string `yaml:"models"`
-	Tools             []string `yaml:"tools"`
-	DebugStreamTiming *bool    `yaml:"debug_stream_timing"`
+	Enabled                       *bool    `yaml:"enabled"`
+	BackendClaude                 *bool    `yaml:"backend_claude"`
+	BackendXAI                    *bool    `yaml:"backend_xai"`
+	BackendKimi                   *bool    `yaml:"backend_kimi"`
+	Models                        []string `yaml:"models"`
+	Tools                         []string `yaml:"tools"`
+	RepairOrphanToolOutputs       *bool    `yaml:"repair_orphan_tool_outputs"`
+	DebugStreamTiming             *bool    `yaml:"debug_stream_timing"`
+	Kimi400Manifest               *bool    `yaml:"kimi400_manifest"`
+	KimiReasoningInputCompat      *bool    `yaml:"kimi_reasoning_input_compat"`
+	KimiAgentMessageContentCompat *bool    `yaml:"kimi_agent_message_content_compat"`
+	KimiAgentMessageRejectLossy   *bool    `yaml:"kimi_agent_message_reject_lossy"`
 }
 
 var currentConfig atomic.Value
+
+// Distinct from malformed legacy config: never silently accept unsupported strict mode.
+var errKimiTerminationSchema = fmt.Errorf("kimi_agent_message_reject_lossy requires host termination schema version >= 2")
 
 func loadedConfig() pluginConfig {
 	if cfg, ok := currentConfig.Load().(pluginConfig); ok {
@@ -135,7 +152,8 @@ type envelopeError struct {
 }
 
 type lifecycleRequest struct {
-	ConfigYAML []byte `json:"config_yaml"`
+	ConfigYAML    []byte `json:"config_yaml"`
+	SchemaVersion uint32 `json:"schema_version,omitempty"`
 }
 
 type registration struct {
@@ -208,7 +226,9 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 	case pluginabi.MethodPluginRegister, pluginabi.MethodPluginReconfigure:
 		// A malformed config must not eject the plugin from the host: keep the
 		// previous (or default) config and register successfully anyway.
-		_ = configure(request)
+		if err := configure(request); err == errKimiTerminationSchema {
+			return nil, err
+		}
 		return okEnvelope(pluginRegistration())
 	case pluginabi.MethodPluginShutdown:
 		return okEnvelope(struct{}{})
@@ -254,8 +274,26 @@ func configure(raw []byte) error {
 		if overlay.BackendKimi != nil {
 			cfg.BackendKimi = *overlay.BackendKimi
 		}
+		if overlay.RepairOrphanToolOutputs != nil {
+			cfg.RepairOrphanToolOutputs = *overlay.RepairOrphanToolOutputs
+		}
 		if overlay.DebugStreamTiming != nil {
 			cfg.DebugStreamTiming = *overlay.DebugStreamTiming
+		}
+		if overlay.Kimi400Manifest != nil {
+			cfg.Kimi400Manifest = *overlay.Kimi400Manifest
+		}
+		if overlay.KimiReasoningInputCompat != nil {
+			cfg.KimiReasoningInputCompat = *overlay.KimiReasoningInputCompat
+		}
+		if overlay.KimiAgentMessageContentCompat != nil {
+			cfg.KimiAgentMessageContentCompat = *overlay.KimiAgentMessageContentCompat
+		}
+		if overlay.KimiAgentMessageRejectLossy != nil {
+			cfg.KimiAgentMessageRejectLossy = *overlay.KimiAgentMessageRejectLossy
+		}
+		if cfg.KimiAgentMessageRejectLossy && req.SchemaVersion < kimiTerminationSchemaVersion {
+			return errKimiTerminationSchema
 		}
 		// Explicit empty models/tools lists match nothing (fail-closed).
 		// Absent keys keep defaults from defaultPluginConfig.
@@ -307,8 +345,12 @@ func matchesAny(patterns []string, value string) bool {
 }
 
 func pluginRegistration() registration {
+	schemaVersion := pluginabi.SchemaVersion
+	if loadedConfig().KimiAgentMessageRejectLossy {
+		schemaVersion = kimiTerminationSchemaVersion
+	}
 	return registration{
-		SchemaVersion: pluginabi.SchemaVersion,
+		SchemaVersion: schemaVersion,
 		Metadata: pluginapi.Metadata{
 			Name:             pluginName,
 			Version:          pluginVersion,
@@ -321,7 +363,12 @@ func pluginRegistration() registration {
 				{Name: "backend_kimi", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：Kimi Responses。开启后，上游格式为 openai-response 且模型为 kimi* 时桥接 custom 工具（Kimi 只接受 custom apply_patch，会 400 custom exec）。不影响 GPT/OpenAI codex 原生路径。"},
 				{Name: "models", Type: pluginapi.ConfigFieldTypeArray, Description: "模型名过滤（可与后端勾选叠加）。支持前缀通配，如 grok*、claude*；* 表示不额外限制模型名。默认 [\"*\"]。非 GPT 模型还须在客户端 model_catalog_json 补 apply_patch_tool_type: freeform。"},
 				{Name: "tools", Type: pluginapi.ConfigFieldTypeArray, Description: "桥接哪些 Codex freeform(custom) 工具。默认 [\"apply_patch\"]；填 * 表示客户端声明的所有 custom 工具都桥接。"},
+				{Name: "repair_orphan_tool_outputs", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：把缺失 call_id 的 function_call_output 改写为带工具名标签的 user 消息并保留原输出内容；带 call_id 的配对输出、非 Kimi 路径不变。默认关闭。"},
 				{Name: "debug_stream_timing", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：把 response.normalize_after 每片耗时汇总打到 CPA stderr（avg/max）。默认关闭。"},
+				{Name: "kimi400_manifest", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：仅在 Kimi 路径输出无内容/无描述的脱敏字段路径、类型、大小与配对哈希清单到 stderr（不含提示词、工具参数/输出、原始 call_id）。默认关闭。"},
+				{Name: "kimi_reasoning_input_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：移除 reasoning 输入项上非 Kimi 输入 schema 的 encrypted_content 字段及显式 null content（保留 summary 与非空 content 原文）。默认关闭。"},
+				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：将 agent_message 展平为 user 消息，保留合法 input_text、output_text（转为 input_text）及 input_image。省略全部 encrypted_content 和其他不支持或无效部件，可能丢失明文委派任务及文件等上下文；属于有损兼容，不是安全的完整上下文迁移。默认关闭。"},
+				{Name: "kimi_agent_message_reject_lossy", Type: pluginapi.ConfigFieldTypeBoolean, Description: "实验开关（默认关闭）：仅在 Kimi 路径拒绝未验证 encrypted_content 及任何不能安全展平的 agent_message 内容；合法文字/图片继续展平。要求宿主 RPC schema >=2 及实机离线验证；拒绝不代表全局禁用网关重试。"},
 			},
 		},
 		Capabilities: registrationCapability{
@@ -354,8 +401,81 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 	if !modelEnabled(cfg, req.RequestedModel, req.Model, req.Body) {
 		return okEnvelope(pluginapi.RequestInterceptResponse{})
 	}
-	newBody, changed := rewriteRequestBody(cfg, req.Body)
+	k400Scope := kimi400RequestScope(cfg, req.ToFormat, req.RequestedModel, req.Model, req.Body)
+	inBody := req.Body
+	changed := false
+	strictAgentMessage := k400Scope && cfg.KimiAgentMessageRejectLossy
+	hasAgentMessage := false
+	if strictAgentMessage {
+		var reason agentGuardReason
+		hasAgentMessage, reason = checkKimiAgentMessageSafety(inBody)
+		if reason != "" {
+			return kimiAgentTermination(reason)
+		}
+	}
+	var origToolEvidence map[string][]byte
+	var toolDedupStats ktdToolDedupStats
+	if k400Scope {
+		var preflightTerm *kimiTerminationResponse
+		origToolEvidence, toolDedupStats, preflightTerm = preflightKimiToolDeclarations(inBody)
+		if preflightTerm != nil {
+			if cfg.Kimi400Manifest {
+				safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, inBody, toolDedupStats)
+			}
+			return okEnvelope(*preflightTerm)
+		}
+	}
+	if k400Scope && (cfg.KimiAgentMessageContentCompat || strictAgentMessage) {
+		if b, ok := rewriteKimiAgentMessagesCompat(inBody); ok {
+			inBody = b
+			changed = true
+		} else if strictAgentMessage && hasAgentMessage {
+			return kimiAgentTermination(guardRewriteFailed)
+		}
+	}
+	newBody, rewrote := rewriteRequestBody(cfg, inBody)
+	if rewrote {
+		changed = true
+	}
+	if orphanRepairBackendEnabled(cfg, req.ToFormat, req.RequestedModel, req.Model, inBody) {
+		repairedBody, repaired := repairKimiOrphanToolOutputs(newBody)
+		if repaired {
+			newBody = repairedBody
+			changed = true
+		}
+	}
+	if k400Scope && cfg.KimiReasoningInputCompat {
+		if b, ok := normalizeKimiReasoningInputs(newBody); ok {
+			newBody = b
+			changed = true
+		}
+	}
+	if k400Scope {
+		dedupedBody, dedupChanged, dedupTerm, dedupStats := dedupKimiToolDeclarations(newBody, origToolEvidence)
+		toolDedupStats.Ran = toolDedupStats.Ran || dedupStats.Ran
+		toolDedupStats.Changed = dedupStats.Changed
+		toolDedupStats.Kept = dedupStats.Kept
+		toolDedupStats.Dropped = dedupStats.Dropped
+		toolDedupStats.Conflict = dedupStats.Conflict
+		toolDedupStats.BudgetExceeded = toolDedupStats.BudgetExceeded || dedupStats.BudgetExceeded
+		if dedupTerm != nil {
+			if cfg.Kimi400Manifest {
+				safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, newBody, toolDedupStats)
+			}
+			return okEnvelope(*dedupTerm)
+		}
+		if dedupChanged {
+			newBody = dedupedBody
+			changed = true
+		}
+	}
+	if k400Scope && cfg.Kimi400Manifest {
+		safeEmitKimi400Manifest(req.RequestInterceptRequest, req.Body, newBody, toolDedupStats)
+	}
 	if !changed {
+		if k400Scope && cfg.Kimi400Manifest {
+			return okEnvelope(pluginapi.RequestInterceptResponse{Body: newBody})
+		}
 		return okEnvelope(pluginapi.RequestInterceptResponse{})
 	}
 	return okEnvelope(pluginapi.RequestInterceptResponse{Body: newBody})
@@ -569,6 +689,96 @@ func rewriteRequestBody(cfg pluginConfig, body []byte) ([]byte, bool) {
 		}
 	}
 	return body, changed
+}
+
+// orphanRepairBackendEnabled scopes orphan repair strictly to the selected Kimi
+// backend/model, independent of backend_claude / backend_xai custom-tool gates.
+func orphanRepairBackendEnabled(cfg pluginConfig, toFormat, requestedModel, execModel string, body []byte) bool {
+	if !cfg.RepairOrphanToolOutputs || !cfg.BackendKimi {
+		return false
+	}
+	toFormat = strings.ToLower(strings.TrimSpace(toFormat))
+	if toFormat != "openai-response" && toFormat != "kimi" {
+		return false
+	}
+	return isKimiModel(requestedModel) || isKimiModel(execModel) || isKimiModel(gjson.GetBytes(body, "model").String())
+}
+
+// repairKimiOrphanToolOutputs rewrites function_call_output items whose call ID
+// is empty into Kimi-compatible user messages. Item id is intentionally never
+// treated as a call ID: Responses output item IDs (e.g. fco_... / ctco_...) are
+// not tool call IDs. Runs only after rewriteRequestBody inside the Kimi-scoped
+// after-auth gate.
+func repairKimiOrphanToolOutputs(body []byte) ([]byte, bool) {
+	if len(body) == 0 || !json.Valid(body) {
+		return body, false
+	}
+	input := gjson.GetBytes(body, "input")
+	if !input.Exists() || !input.IsArray() {
+		return body, false
+	}
+	next := body
+	changed := false
+	for i, item := range input.Array() {
+		if strings.TrimSpace(item.Get("type").String()) != "function_call_output" {
+			continue
+		}
+		if orphanOutputCallID(item) != "" {
+			continue
+		}
+		name := strings.TrimSpace(item.Get("name").String())
+		if name == "" {
+			name = "tool"
+		}
+		output := item.Get("output")
+		outputText := ""
+		switch {
+		case !output.Exists() || output.Type == gjson.Null:
+			outputText = "(empty)"
+		case output.Type == gjson.String:
+			if strings.TrimSpace(output.String()) == "" {
+				outputText = "(empty)"
+			} else {
+				outputText = output.String()
+			}
+		default:
+			if strings.TrimSpace(output.Raw) != "" {
+				outputText = output.Raw
+			} else if s := output.String(); strings.TrimSpace(s) != "" {
+				outputText = s
+			} else {
+				outputText = "(empty)"
+			}
+		}
+		msg := map[string]any{
+			"type": "message",
+			"role": "user",
+			"content": []map[string]string{{
+				"type": "input_text",
+				"text": "Tool output from " + name + ":\n" + outputText,
+			}},
+		}
+		raw, errMarshal := json.Marshal(msg)
+		if errMarshal != nil {
+			return body, false
+		}
+		replaced, errSet := sjson.SetRawBytes(next, fmt.Sprintf("input.%d", i), raw)
+		if errSet != nil {
+			return body, false
+		}
+		next = replaced
+		changed = true
+	}
+	return next, changed
+}
+
+func orphanOutputCallID(item gjson.Result) string {
+	for _, key := range []string{"call_id", "tool_call_id", "callId"} {
+		if v := strings.TrimSpace(item.Get(key).String()); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // rewriteAgentMessages flattens Codex MultiAgentV2 agent_message items into
@@ -944,7 +1154,7 @@ func normalizeResponseAfter(raw []byte) ([]byte, error) {
 	if errPeek != nil {
 		return nil, errPeek
 	}
-	defer noteStreamTiming(cfg, time.Since(start))
+	defer func() { noteStreamTiming(cfg, time.Since(start)) }()
 	if len(body) == 0 {
 		return okEnvelope(pluginapi.PayloadResponse{})
 	}
