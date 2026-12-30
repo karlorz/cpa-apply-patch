@@ -42,7 +42,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const kapktdCandidateVersion = "0.4.4-kimi.10"
+const kapktdCandidateVersion = "0.4.4-11"
 
 // Must match ktdConflictBody in plugin kimi_tool_dedup.go byte-for-byte.
 const kapktdWantConflictBody = `{"error":{"message":"Kimi tool declarations contain conflicting or ambiguous definitions for the same tool name.","type":"invalid_request_error","code":"kimi_tool_declaration_conflict","param":"tools"}}`
@@ -146,7 +146,7 @@ func kapktdLoadHost(t *testing.T, strict bool, manifest bool) *pluginhost.Host {
 		t.Fatalf("read candidate .so: %v", err)
 	}
 	dir := t.TempDir()
-	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-kimi.10"+pluginhost.PluginExtension(runtime.GOOS))
+	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-11"+pluginhost.PluginExtension(runtime.GOOS))
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func kapktdLoadHost(t *testing.T, strict bool, manifest bool) *pluginhost.Host {
 			t.Fatal("candidate plugin is fused")
 		}
 		if info.Metadata.Version != kapktdCandidateVersion {
-			t.Fatalf("candidate plugin version = %q, want %q (unqualified candidate keeps .9 label)", info.Metadata.Version, kapktdCandidateVersion)
+			t.Fatalf("candidate plugin version = %q, want %q (candidate metadata version mismatch)", info.Metadata.Version, kapktdCandidateVersion)
 		}
 		t.Logf("KAPKTD_PLUGIN version=%s artifact_sha256=%s", info.Metadata.Version, info.ArtifactSHA256)
 	}

@@ -89,7 +89,7 @@ func TestKimiSemanticGuardActualHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-kimi.10"+pluginhost.PluginExtension(runtime.GOOS))
+	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-11"+pluginhost.PluginExtension(runtime.GOOS))
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		t.Fatal(err)
 	}

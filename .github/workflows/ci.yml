@@ -20,7 +20,7 @@ jobs:
       - name: Check formatting of changed Go sources
         run: |
           set -euo pipefail
-          out="$(gofmt -l main.go kimi400.go kimi_semantic_guard.go kimi_semantic_guard_test.go orphan_output_test.go kimi400_test.go)"
+          out="$(gofmt -l main.go kimi400.go kimi_semantic_guard.go kimi_semantic_guard_test.go orphan_output_test.go kimi400_test.go kimi_tool_dedup.go kimi_tool_dedup_test.go numeric-release-metadata_test.go)"
           if [ -n "$out" ]; then
             echo "gofmt required for: $out" >&2
             exit 1
@@ -32,11 +32,11 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: Build linux/arm64 c-shared plugin via Makefile
-        run: make build VERSION=0.4.4-kimi.9
+        run: make build VERSION=0.4.4-11
       - name: Verify ELF aarch64, C ABI exports, and record sha256
         run: |
           set -euo pipefail
-          SO="dist/cpa-apply-patch-v0.4.4-kimi.9.so"
+          SO="dist/cpa-apply-patch-v0.4.4-11.so"
           python3 - "$SO" <<'PY'
           import sys
           data = open(sys.argv[1], "rb").read()
@@ -49,13 +49,63 @@ jobs:
           sha256sum "$SO" | tee "$SO.sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.9-linux-arm64
+          name: cpa-apply-patch-v0.4.4-11-linux-arm64
           path: |
-            dist/cpa-apply-patch-v0.4.4-kimi.9.so
-            dist/cpa-apply-patch-v0.4.4-kimi.9.so.sha256
+            dist/cpa-apply-patch-v0.4.4-11.so
+            dist/cpa-apply-patch-v0.4.4-11.so.sha256
             unit-test.log
           if-no-files-found: error
           retention-days: 14
+      - name: Package deterministic store ZIP and checksums
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import stat
+          import zipfile
+          
+          version = "0.4.4-11"
+          member = f"cpa-apply-patch-v{version}.so"
+          zip_name = f"cpa-apply-patch_{version}_linux_arm64.zip"
+          zip_path = f"dist/{zip_name}"
+          with open(f"dist/{member}", "rb") as fh:
+              data = fh.read()
+          info = zipfile.ZipInfo(member, date_time=(1980, 1, 1, 0, 0, 0))
+          info.compress_type = zipfile.ZIP_STORED
+          info.create_system = 3
+          info.external_attr = (stat.S_IFREG | 0o644) << 16
+          info.extra = b""
+          info.comment = b""
+          with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+              zf.comment = b""
+              zf.writestr(info, data)
+          with zipfile.ZipFile(zip_path, "r") as zf:
+              names = zf.namelist()
+              assert names == [member], names
+              entry = zf.infolist()[0]
+              assert entry.compress_type == zipfile.ZIP_STORED
+              assert entry.date_time == (1980, 1, 1, 0, 0, 0), entry.date_time
+              mode = entry.external_attr >> 16
+              assert stat.S_ISREG(mode), oct(mode)
+              assert mode & 0o777 == 0o644, oct(mode)
+              assert entry.extra == b"" and entry.comment == b"" and zf.comment == b""
+              assert zf.read(member) == data
+          with open(zip_path, "rb") as fh:
+              digest = hashlib.sha256(fh.read()).hexdigest()
+          with open("dist/checksums.txt", "w", encoding="utf-8", newline="\n") as fh:
+              fh.write(f"{digest}  {zip_name}\n")
+          print(f"packaged {zip_name} sha256={digest}")
+          PY
+      - name: Upload store installer package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpa-apply-patch_0.4.4-11_linux_arm64-store-package
+          path: |
+            dist/cpa-apply-patch_0.4.4-11_linux_arm64.zip
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 14
+
 
   fake-wire:
     runs-on: ubuntu-24.04-arm
@@ -69,7 +119,7 @@ jobs:
           cache: true
       - uses: actions/download-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.9-linux-arm64
+          name: cpa-apply-patch-v0.4.4-11-linux-arm64
           path: candidate
       - name: Checkout baseline kimi.5 source (af60cb3, matches live Author metadata)
         uses: actions/checkout@v4
@@ -102,16 +152,16 @@ jobs:
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
-          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-11.so"
           export CPA_APPLY_PATCH_BASELINE_SO="$GITHUB_WORKSPACE/baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so"
-          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.9.so.sha256)
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-11.so.sha256)
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiOrphanFakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-test.log"
       - name: Run generic-400 Kimi strict-contract fake-wire harness
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
-          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-11.so"
           export CPA_APPLY_PATCH_KIMI6_SO="$GITHUB_WORKSPACE/baseline-kimi6-src/dist/cpa-apply-patch-v0.4.4-kimi.6.so"
           cd cpa-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 10m -run '^TestCPAApplyPatchKimiGeneric400FakeWire$' ./internal/pluginhost/ 2>&1 | tee "$GITHUB_WORKSPACE/fakewire-400-test.log"
@@ -120,7 +170,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum \
-            candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so \
+            candidate/dist/cpa-apply-patch-v0.4.4-11.so \
             baseline-src/dist/cpa-apply-patch-v0.4.4-kimi.5.so \
             baseline-kimi6-src/dist/cpa-apply-patch-v0.4.4-kimi.6.so \
             | tee artifact-sha256.txt
@@ -146,7 +196,7 @@ jobs:
           cache: true
       - uses: actions/download-artifact@v4
         with:
-          name: cpa-apply-patch-v0.4.4-kimi.9-linux-arm64
+          name: cpa-apply-patch-v0.4.4-11-linux-arm64
           path: candidate
       - uses: actions/checkout@v4
         with:
@@ -158,7 +208,123 @@ jobs:
           set -euo pipefail
           test "$(git -C cpa-guard-host rev-parse HEAD)" = "3a7ee55b964cfdcadfe4892c8ead482663b265af"
           cp ci/fakewire/kimi_semantic_guard_host_test.go.txt cpa-guard-host/internal/pluginhost/zz_kimi_semantic_guard_host_test.go
-          export CPA_KIMI_SEMANTIC_GUARD_ARTIFACT="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-kimi.9.so"
-          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-kimi.9.so.sha256)
+          export CPA_KIMI_SEMANTIC_GUARD_ARTIFACT="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-11.so"
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-11.so.sha256)
           cd cpa-guard-host
           go test -tags cpa_fakewire_harness -count=1 -v -timeout 5m -run '^Test(KimiSemanticGuardActualHost|RequestInterceptorTerminationStopsChain)$' ./internal/pluginhost
+
+  ktd-fake-wire:
+    runs-on: ubuntu-24.04-arm
+    needs:
+      - unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.10'
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: cpa-apply-patch-v0.4.4-11-linux-arm64
+          path: candidate
+      - name: Checkout exact host CPA 451fa226 for KTD fakewire harness
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: karlorz/CLIProxyAPI
+          ref: 451fa226b3e6b1e7eb3def52e75604b898d5d44a
+          path: cpa-host
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify host commit/tree and stage KTD fakewire fixture
+        run: |
+          set -euo pipefail
+          export GIT_OPTIONAL_LOCKS=0
+          test "$(git -C cpa-host rev-parse HEAD)" = "451fa226b3e6b1e7eb3def52e75604b898d5d44a"
+          test "$(git -C cpa-host rev-parse 'HEAD^{tree}')" = "74e1e49023e1a3dc96a4872d0f58262c936e887f"
+          test ! -e cpa-host/internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go
+          cp ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt cpa-host/internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go
+          cmp ci/fakewire/kimi_tool_dedup_fakewire_test.go.txt cpa-host/internal/pluginhost/zz_kap_ktd_dedup_fakewire_test.go
+          (cd candidate && sha256sum -c dist/cpa-apply-patch-v0.4.4-11.so.sha256)
+      - name: Run KTD candidate-bound fake-wire harness and verify pass ledger
+        run: |
+          set -euo pipefail
+          export CGO_ENABLED=1
+          export CPA_KTD_CANDIDATE_SO="$GITHUB_WORKSPACE/candidate/dist/cpa-apply-patch-v0.4.4-11.so"
+          export CPA_APPLY_PATCH_CANDIDATE_SO="$CPA_KTD_CANDIDATE_SO"
+          cd cpa-host
+          set +e
+          go test -tags cpa_fakewire_harness -count=1 -json -timeout 8m -run '^TestKAPKTD(ToolDedupEquivalentFinalWire|ToolDedupStreamFinalWireAndRestore|ToolDedupConflictZeroUpstreamAndNoRetry|ToolDedupStrictUnsafePrecedence)$' ./internal/pluginhost/ > "$GITHUB_WORKSPACE/dedup-fakewire.jsonl" 2>&1
+          go_rc=$?
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          GO_RC="$go_rc" python3 - <<'PY'
+          import json
+          import os
+          import sys
+          
+          go_rc = int(os.environ["GO_RC"])
+          required = [
+              "TestKAPKTDToolDedupEquivalentFinalWire",
+              "TestKAPKTDToolDedupStreamFinalWireAndRestore",
+              "TestKAPKTDToolDedupConflictZeroUpstreamAndNoRetry",
+              "TestKAPKTDToolDedupStrictUnsafePrecedence",
+          ]
+          counts = {name: {"pass": 0, "fail": 0, "skip": 0} for name in required}
+          fail_or_skip_actions = 0
+          build_fail_actions = 0
+          pkg_pass = 0
+          for line in open("dedup-fakewire.jsonl", encoding="utf-8", errors="replace"):
+              line = line.strip()
+              if not line:
+                  continue
+              try:
+                  obj = json.loads(line)
+              except ValueError:
+                  continue
+              if not isinstance(obj, dict):
+                  continue
+              action = obj.get("Action")
+              tname = obj.get("Test")
+              if action == "build-fail":
+                  build_fail_actions += 1
+              if tname in counts and action in counts[tname]:
+                  counts[tname][action] += 1
+              if action in ("fail", "skip"):
+                  fail_or_skip_actions += 1
+              if action == "pass" and not tname:
+                  pkg_pass += 1
+          
+          ok = (
+              go_rc == 0
+              and fail_or_skip_actions == 0
+              and build_fail_actions == 0
+              and pkg_pass >= 1
+              and all(counts[name]["pass"] >= 1 and counts[name]["fail"] == 0 and counts[name]["skip"] == 0 for name in required)
+          )
+          receipt = {
+              "ok": ok,
+              "candidate_version": "0.4.4-11",
+              "host_commit": "451fa226b3e6b1e7eb3def52e75604b898d5d44a",
+              "host_tree": "74e1e49023e1a3dc96a4872d0f58262c936e887f",
+              "go_rc": go_rc,
+              "required_top_tests": counts,
+              "fail_or_skip_actions": fail_or_skip_actions,
+              "build_fail_actions": build_fail_actions,
+              "pkg_pass_events": pkg_pass,
+          }
+          with open("dedup-fakewire-receipt.json", "w", encoding="utf-8") as fh:
+              json.dump(receipt, fh, indent=2, sort_keys=True)
+              fh.write("\n")
+          print(json.dumps(receipt, sort_keys=True))
+          sys.exit(0 if ok else 1)
+          PY
+      - name: Upload KTD fakewire receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpa-apply-patch-v0.4.4-11-ktd-fakewire-receipts
+          path: |
+            dedup-fakewire.jsonl
+            dedup-fakewire-receipt.json
+          if-no-files-found: error
+          retention-days: 14

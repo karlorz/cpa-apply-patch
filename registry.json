@@ -6,7 +6,7 @@
       "name": "Apply Patch Bridge (karlorz kimi)",
       "description": "Bridges Codex apply_patch and exec on Kimi/DeepSeek Responses passthrough and restores custom_tool_call. Optional default-off strict Kimi agent-message guard rejects unsupported or encrypted content instead of silently losing it. Legacy opt-in compatibility remains lossy. Strict rollout requires qualified CPA/New API.",
       "author": "karlorz",
-      "version": "0.4.4-kimi.10",
+      "version": "0.4.4-11",
       "repository": "https://github.com/karlorz/cpa-apply-patch",
       "homepage": "https://github.com/karlorz/cpa-apply-patch",
       "license": "MIT",
