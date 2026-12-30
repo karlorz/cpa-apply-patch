@@ -4,9 +4,9 @@
     {
       "id": "cpa-apply-patch",
       "name": "Apply Patch Bridge (karlorz kimi)",
-      "description": "karlorz fork of cpa-apply-patch: bridges Codex apply_patch and exec on Kimi/DeepSeek Responses passthrough, restores custom_tool_call, and flattens MultiAgentV2 agent_message items.",
+      "description": "Bridges Codex apply_patch and exec on Kimi/DeepSeek Responses passthrough and restores custom_tool_call. Optional default-off strict Kimi agent-message guard rejects unsupported or encrypted content instead of silently losing it. Kimi compatibility is default-on and lossy; explicit overrides remain effective. Strict rollout requires qualified CPA/New API.",
       "author": "karlorz",
-      "version": "0.4.4-11",
+      "version": "0.4.4-12",
       "repository": "https://github.com/karlorz/cpa-apply-patch",
       "homepage": "https://github.com/karlorz/cpa-apply-patch",
       "license": "MIT",
