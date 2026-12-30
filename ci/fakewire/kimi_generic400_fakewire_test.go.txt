@@ -718,15 +718,55 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 		if mdoc["version"] != "0.4.4-11" || mdoc["v"] != float64(1) || mdoc["source_format"] != "openai-response" || mdoc["to_format"] != "openai-response" {
 			t.Fatalf("manifest metadata mismatch: version=%v v=%v src=%v to=%v", mdoc["version"], mdoc["v"], mdoc["source_format"], mdoc["to_format"])
 		}
-		if mdoc["max_output_tokens"] != float64(512) {
-			t.Fatalf("manifest max_output_tokens = %v, want 512", mdoc["max_output_tokens"])
+		// Bounded manifest contract: emitKtdBoundedManifest emits typed presence
+		// booleans, counts and byte sizes only, never the raw max_output_tokens value.
+		if mdoc["diagnostic_contract"] != "ktd_bounded_hook_v1" || mdoc["stage"] != "after_auth_post_plugin" || mdoc["stream"] != false {
+			t.Fatalf("bounded diagnostic contract mismatch: contract=%v stage=%v stream=%v", mdoc["diagnostic_contract"], mdoc["stage"], mdoc["stream"])
 		}
-		if pair, ok := mdoc["pairing"].(map[string]any); !ok || pair["unmatched_outputs"] != float64(0) {
-			t.Fatalf("manifest pairing summary unexpected: %v", mdoc["pairing"])
+		if present, ok := mdoc["max_output_tokens_present"].(bool); !ok || !present {
+			t.Fatalf("manifest max_output_tokens_present = %T %v, want boolean true", mdoc["max_output_tokens_present"], mdoc["max_output_tokens_present"])
 		}
-		itCounts, _ := mdoc["item_type_counts"].(map[string]any)
-		t.Logf("KAP400_STAGE3 manifest-only status=%d attempt=%d manifestBytes=%d itemTypes=%v agentMsgPre=%v toolsTotal=%v wireUnchanged=true",
-			codeM, attempt, len(joinedM), itCounts, mdoc["agent_message_pre_count"], mdoc["tools_total"])
+		if rawMT, exists := mdoc["max_output_tokens"]; exists {
+			t.Fatalf("manifest must omit raw max_output_tokens under bounded privacy contract, got %T %v", rawMT, rawMT)
+		}
+		// Actual final wire keeps numeric max_output_tokens=512 and stays byte-identical (line above).
+		var wireDocM map[string]any
+		if err := json.Unmarshal(wireM, &wireDocM); err != nil {
+			t.Fatalf("stage3 wire JSON parse failed: %v", err)
+		}
+		if wireDocM["max_output_tokens"] != float64(512) {
+			t.Fatalf("actual wire max_output_tokens = %v, want 512", wireDocM["max_output_tokens"])
+		}
+		pair, pairOK := mdoc["pairing"].(map[string]any)
+		if !pairOK || pair["unmatched_outputs"] != float64(0) || pair["calls_without_out"] != float64(0) || pair["pair_truncated"] != false {
+			t.Fatalf("bounded manifest pairing summary unexpected: %v", mdoc["pairing"])
+		}
+		if mdoc["input_is_array"] != true || mdoc["input_items"] != float64(12) || mdoc["input_items_truncated"] != false || mdoc["parts_truncated"] != false {
+			t.Fatalf("bounded manifest input scan fields unexpected: isArray=%v items=%v itemsTrunc=%v partsTrunc=%v", mdoc["input_is_array"], mdoc["input_items"], mdoc["input_items_truncated"], mdoc["parts_truncated"])
+		}
+		if mdoc["top_keys_scanned"] != float64(10) || mdoc["top_keys_scan_truncated"] != false || mdoc["top_field_bytes_capped"] != false || mdoc["top_other_key_count"] != float64(0) {
+			t.Fatalf("bounded manifest top-key scan fields unexpected: scanned=%v trunc=%v capped=%v other=%v", mdoc["top_keys_scanned"], mdoc["top_keys_scan_truncated"], mdoc["top_field_bytes_capped"], mdoc["top_other_key_count"])
+		}
+		topBytes, topOK := mdoc["top_field_bytes"].(map[string]any)
+		if !topOK || topBytes["max_output_tokens"] != float64(3) {
+			t.Fatalf("bounded manifest top_field_bytes length-only entry for max_output_tokens unexpected: %v", mdoc["top_field_bytes"])
+		}
+		if mdoc["include_present"] != true || mdoc["include_scanned"] != float64(1) || mdoc["include_truncated"] != false || mdoc["include_has_reasoning_encrypted_content"] != true {
+			t.Fatalf("bounded manifest include fields unexpected: present=%v scanned=%v trunc=%v hasEnc=%v", mdoc["include_present"], mdoc["include_scanned"], mdoc["include_truncated"], mdoc["include_has_reasoning_encrypted_content"])
+		}
+		if mdoc["pre_body_scan_skipped"] != false || mdoc["post_body_scan_skipped"] != false || mdoc["agent_message_pre_count"] != float64(2) || mdoc["agent_message_pre_truncated"] != false {
+			t.Fatalf("bounded manifest scan limit flags unexpected: preSkip=%v postSkip=%v agentMsgPre=%v agentMsgPreTrunc=%v", mdoc["pre_body_scan_skipped"], mdoc["post_body_scan_skipped"], mdoc["agent_message_pre_count"], mdoc["agent_message_pre_truncated"])
+		}
+		itCounts, itOK := mdoc["item_type_counts"].(map[string]any)
+		if !itOK {
+			t.Fatalf("bounded manifest item_type_counts missing or wrong type: %T", mdoc["item_type_counts"])
+		}
+		tdObj, tdOK := mdoc["tool_dedup"].(map[string]any)
+		if !tdOK {
+			t.Fatalf("bounded manifest tool_dedup missing or wrong type: %T", mdoc["tool_dedup"])
+		}
+		t.Logf("KAP400_STAGE3 manifest-only status=%d attempt=%d manifestBytes=%d contract=ktd_bounded_hook_v1 maxOutputTokensPresent=true rawMaxOutputTokensAbsent=true itemTypes=%v agentMsgPre=%v postToolEntries=%v wireMaxOutputTokens=512 wireUnchanged=true",
+			codeM, attempt, len(joinedM), itCounts, mdoc["agent_message_pre_count"], tdObj["post_plugin_total"])
 		gotStage3 = true
 	}
 
