@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.4-12 — local source candidate, unpublished and unvalidated
+
+- Use Kimi-compatible missing-key defaults: bridge `apply_patch` and `exec`, repair orphan outputs, and enable the existing lossy agent-message allowlist. Explicit false values and empty/custom lists remain authoritative.
+- Advertise all twelve configuration defaults in registration metadata while retaining the pinned v7 SDK and legacy metadata wire names. Add unit and real-host loader assertions for the metadata and explicit opt-outs.
+- Keep reasoning-field stripping, manifest/debug logging, and experimental strict rejection off. Existing ciphertext/file/audio omission remains a material semantic limitation. Defaults cannot restore deleted settings or replace already saved all-off values.
+- Preserve explicit-off fixture controls and bind the candidate workflow/artifact names to `.12`. Validation is hosted-only and has not run; no push, release, catalog publication, install, or production write is included.
+
 ## v0.4.4-kimi.9 — 2026-12-27 (private staging candidate, unpublished)
 
 - New default-off `kimi_agent_message_reject_lossy` rejects ambiguous and unsupported Kimi Responses agent-message parts via the host request-scoped 422 contract instead of silent omission. It does not restore encrypted context or hidden state; existing B compatibility is still lossy if separately enabled.

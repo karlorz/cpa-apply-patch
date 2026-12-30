@@ -24,12 +24,10 @@ func k400YAMLConfig(t *testing.T, flags map[string]bool) {
 		`tools: ["apply_patch", "exec"]`,
 	}
 	for _, k := range []string{"repair_orphan_tool_outputs", "kimi400_manifest", "kimi_reasoning_input_compat", "kimi_agent_message_content_compat"} {
-		if v, ok := flags[k]; ok {
-			if v {
-				lines = append(lines, k+": true")
-			} else {
-				lines = append(lines, k+": false")
-			}
+		if flags[k] {
+			lines = append(lines, k+": true")
+		} else {
+			lines = append(lines, k+": false")
 		}
 	}
 	configureOrphanYAML(t, strings.Join(lines, "\n")+"\n")
@@ -60,8 +58,8 @@ func TestKimi400DefaultsAndOverlay(t *testing.T) {
 	configureOrphanYAML(t, "enabled: true\n")
 	t.Cleanup(func() { configureOrphanYAML(t, "enabled: true\n") })
 	cfg := loadedConfig()
-	if cfg.Kimi400Manifest || cfg.KimiReasoningInputCompat || cfg.KimiAgentMessageContentCompat {
-		t.Fatalf("k400 flags must default false, got %+v", cfg)
+	if cfg.Kimi400Manifest || cfg.KimiReasoningInputCompat || !cfg.KimiAgentMessageContentCompat {
+		t.Fatalf("diagnostics/reasoning must default off and agent compatibility on, got %+v", cfg)
 	}
 
 	wantFields := map[string]bool{"kimi400_manifest": false, "kimi_reasoning_input_compat": false, "kimi_agent_message_content_compat": false}
@@ -79,8 +77,8 @@ func TestKimi400DefaultsAndOverlay(t *testing.T) {
 
 	configureOrphanYAML(t, "kimi400_manifest: true\n")
 	cfg = loadedConfig()
-	if !cfg.Kimi400Manifest || cfg.KimiReasoningInputCompat || cfg.KimiAgentMessageContentCompat {
-		t.Fatalf("partial overlay must only enable manifest: %+v", cfg)
+	if !cfg.Kimi400Manifest || cfg.KimiReasoningInputCompat || !cfg.KimiAgentMessageContentCompat {
+		t.Fatalf("partial overlay must preserve agent compatibility: %+v", cfg)
 	}
 
 	badRaw, errMarshal := json.Marshal(lifecycleRequest{ConfigYAML: []byte("kimi_reasoning_input_compat: [bad")})
@@ -601,7 +599,7 @@ func TestKimi400AllFlagsPreserveOrphanBridgeAndPassthrough(t *testing.T) {
 }
 
 func TestKimi400ManifestPrivacyAndCounts(t *testing.T) {
-	k400YAMLConfig(t, map[string]bool{"kimi400_manifest": true, "repair_orphan_tool_outputs": false})
+	k400YAMLConfig(t, map[string]bool{"kimi400_manifest": true, "repair_orphan_tool_outputs": false, "kimi_agent_message_content_compat": false})
 
 	sentinels := []string{
 		"SENTINEL_PROMPT_TEXT_77aa",
@@ -655,7 +653,7 @@ func TestKimi400ManifestPrivacyAndCounts(t *testing.T) {
 	if err := json.Unmarshal([]byte(line), &m); err != nil {
 		t.Fatalf("manifest line is not JSON: %v; line=%s", err, line)
 	}
-	if m["version"] != "0.4.4-11" {
+	if m["version"] != "0.4.4-12" {
 		t.Fatalf("manifest version mismatch: %v", m["version"])
 	}
 	if m["include_has_reasoning_encrypted_content"] != true {

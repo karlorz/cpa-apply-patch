@@ -75,7 +75,7 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4-11"
+	pluginVersion = "0.4.4-12"
 )
 
 type pluginConfig struct {
@@ -101,12 +101,12 @@ func defaultPluginConfig() pluginConfig {
 		BackendXAI:                    true,
 		BackendKimi:                   true,
 		Models:                        []string{"*"},
-		Tools:                         []string{"apply_patch"},
-		RepairOrphanToolOutputs:       false,
+		Tools:                         []string{"apply_patch", "exec"},
+		RepairOrphanToolOutputs:       true,
 		DebugStreamTiming:             false,
 		Kimi400Manifest:               false,
 		KimiReasoningInputCompat:      false,
-		KimiAgentMessageContentCompat: false,
+		KimiAgentMessageContentCompat: true,
 	}
 }
 
@@ -158,8 +158,26 @@ type lifecycleRequest struct {
 
 type registration struct {
 	SchemaVersion uint32                 `json:"schema_version"`
-	Metadata      pluginapi.Metadata     `json:"metadata"`
+	Metadata      registrationMetadata   `json:"metadata"`
 	Capabilities  registrationCapability `json:"capabilities"`
+}
+
+// The pinned v7 SDK predates config defaults; retain its wire names for newer hosts.
+type registrationMetadata struct {
+	Name             string
+	Version          string
+	Author           string
+	GitHubRepository string
+	Logo             string
+	ConfigFields     []registrationConfigField
+}
+
+type registrationConfigField struct {
+	Name        string
+	Type        pluginapi.ConfigFieldType
+	Default     any
+	EnumValues  []string
+	Description string
 }
 
 type registrationCapability struct {
@@ -345,30 +363,31 @@ func matchesAny(patterns []string, value string) bool {
 }
 
 func pluginRegistration() registration {
+	defaults := defaultPluginConfig()
 	schemaVersion := pluginabi.SchemaVersion
 	if loadedConfig().KimiAgentMessageRejectLossy {
 		schemaVersion = kimiTerminationSchemaVersion
 	}
 	return registration{
 		SchemaVersion: schemaVersion,
-		Metadata: pluginapi.Metadata{
+		Metadata: registrationMetadata{
 			Name:             pluginName,
 			Version:          pluginVersion,
 			Author:           "karlorz",
 			GitHubRepository: "https://github.com/karlorz/cpa-apply-patch",
-			ConfigFields: []pluginapi.ConfigField{
-				{Name: "enabled", Type: pluginapi.ConfigFieldTypeBoolean, Description: "总开关。关闭后停止全部改写，客户端将退回命令行改文件（插件仍保持加载）。"},
-				{Name: "backend_claude", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：Claude。开启后，上游格式为 claude 时桥接 apply_patch（CPA 会丢弃 freeform custom 工具）。默认开启。"},
-				{Name: "backend_xai", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：xAI / Grok。开启后，对 grok* 模型在进入 xAI 执行器前桥接 apply_patch（CPA 会硬删除 type=custom name=apply_patch）。默认开启。不影响 GPT/OpenAI codex 原生路径。"},
-				{Name: "backend_kimi", Type: pluginapi.ConfigFieldTypeBoolean, Description: "后端服务：Kimi Responses。开启后，上游格式为 openai-response 且模型为 kimi* 时桥接 custom 工具（Kimi 只接受 custom apply_patch，会 400 custom exec）。不影响 GPT/OpenAI codex 原生路径。"},
-				{Name: "models", Type: pluginapi.ConfigFieldTypeArray, Description: "模型名过滤（可与后端勾选叠加）。支持前缀通配，如 grok*、claude*；* 表示不额外限制模型名。默认 [\"*\"]。非 GPT 模型还须在客户端 model_catalog_json 补 apply_patch_tool_type: freeform。"},
-				{Name: "tools", Type: pluginapi.ConfigFieldTypeArray, Description: "桥接哪些 Codex freeform(custom) 工具。默认 [\"apply_patch\"]；填 * 表示客户端声明的所有 custom 工具都桥接。"},
-				{Name: "repair_orphan_tool_outputs", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：把缺失 call_id 的 function_call_output 改写为带工具名标签的 user 消息并保留原输出内容；带 call_id 的配对输出、非 Kimi 路径不变。默认关闭。"},
-				{Name: "debug_stream_timing", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：把 response.normalize_after 每片耗时汇总打到 CPA stderr（avg/max）。默认关闭。"},
-				{Name: "kimi400_manifest", Type: pluginapi.ConfigFieldTypeBoolean, Description: "调试：仅在 Kimi 路径输出无内容/无描述的脱敏字段路径、类型、大小与配对哈希清单到 stderr（不含提示词、工具参数/输出、原始 call_id）。默认关闭。"},
-				{Name: "kimi_reasoning_input_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：移除 reasoning 输入项上非 Kimi 输入 schema 的 encrypted_content 字段及显式 null content（保留 summary 与非空 content 原文）。默认关闭。"},
-				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Description: "仅在 Kimi 请求路径生效：将 agent_message 展平为 user 消息，保留合法 input_text、output_text（转为 input_text）及 input_image。省略全部 encrypted_content 和其他不支持或无效部件，可能丢失明文委派任务及文件等上下文；属于有损兼容，不是安全的完整上下文迁移。默认关闭。"},
-				{Name: "kimi_agent_message_reject_lossy", Type: pluginapi.ConfigFieldTypeBoolean, Description: "实验开关（默认关闭）：仅在 Kimi 路径拒绝未验证 encrypted_content 及任何不能安全展平的 agent_message 内容；合法文字/图片继续展平。要求宿主 RPC schema >=2 及实机离线验证；拒绝不代表全局禁用网关重试。"},
+			ConfigFields: []registrationConfigField{
+				{Name: "enabled", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.Enabled, Description: "总开关。关闭后停止全部改写，客户端将退回命令行改文件（插件仍保持加载）。"},
+				{Name: "backend_claude", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.BackendClaude, Description: "后端服务：Claude。开启后，上游格式为 claude 时桥接 apply_patch（CPA 会丢弃 freeform custom 工具）。默认开启。"},
+				{Name: "backend_xai", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.BackendXAI, Description: "后端服务：xAI / Grok。开启后，对 grok* 模型在进入 xAI 执行器前桥接 apply_patch（CPA 会硬删除 type=custom name=apply_patch）。默认开启。不影响 GPT/OpenAI codex 原生路径。"},
+				{Name: "backend_kimi", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.BackendKimi, Description: "后端服务：Kimi Responses。开启后，上游格式为 openai-response 且模型为 kimi* 时桥接 custom 工具（Kimi 只接受 custom apply_patch，会 400 custom exec）。不影响 GPT/OpenAI codex 原生路径。"},
+				{Name: "models", Type: pluginapi.ConfigFieldTypeArray, Default: defaults.Models, Description: "模型名过滤（可与后端勾选叠加）。支持前缀通配，如 grok*、claude*；* 表示不额外限制模型名。默认 [\"*\"]。非 GPT 模型还须在客户端 model_catalog_json 补 apply_patch_tool_type: freeform。"},
+				{Name: "tools", Type: pluginapi.ConfigFieldTypeArray, Default: defaults.Tools, Description: "桥接哪些 Codex freeform(custom) 工具。默认 [\"apply_patch\", \"exec\"]；填 * 表示客户端声明的所有 custom 工具都桥接。"},
+				{Name: "repair_orphan_tool_outputs", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.RepairOrphanToolOutputs, Description: "仅在 Kimi 请求路径生效：把缺失 call_id 的 function_call_output 改写为带工具名标签的 user 消息并保留原输出内容；带 call_id 的配对输出、非 Kimi 路径不变。默认开启；显式 false 可关闭。"},
+				{Name: "debug_stream_timing", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.DebugStreamTiming, Description: "调试：把 response.normalize_after 每片耗时汇总打到 CPA stderr（avg/max）。默认关闭。"},
+				{Name: "kimi400_manifest", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.Kimi400Manifest, Description: "调试：仅在 Kimi 路径输出无内容/无描述的脱敏字段路径、类型、大小与配对哈希清单到 stderr（不含提示词、工具参数/输出、原始 call_id）。默认关闭。"},
+				{Name: "kimi_reasoning_input_compat", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.KimiReasoningInputCompat, Description: "仅在 Kimi 请求路径生效：移除 reasoning 输入项上非 Kimi 输入 schema 的 encrypted_content 字段及显式 null content（保留 summary 与非空 content 原文）。默认关闭。"},
+				{Name: "kimi_agent_message_content_compat", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.KimiAgentMessageContentCompat, Description: "仅在 Kimi 请求路径生效：将 agent_message 展平为 user 消息，保留合法 input_text、output_text（转为 input_text）及 input_image。省略全部 encrypted_content 和其他不支持或无效部件，可能丢失明文委派任务及文件等上下文；属于有损兼容，不是安全的完整上下文迁移。默认开启；显式 false 可关闭。"},
+				{Name: "kimi_agent_message_reject_lossy", Type: pluginapi.ConfigFieldTypeBoolean, Default: defaults.KimiAgentMessageRejectLossy, Description: "实验开关（默认关闭）：仅在 Kimi 路径拒绝未验证 encrypted_content 及任何不能安全展平的 agent_message 内容；合法文字/图片继续展平。要求宿主 RPC schema >=2 及实机离线验证；拒绝不代表全局禁用网关重试。"},
 			},
 		},
 		Capabilities: registrationCapability{

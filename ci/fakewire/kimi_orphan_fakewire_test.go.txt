@@ -378,7 +378,7 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 	pluginsDir := t.TempDir()
 	linuxArm64Dir := filepath.Join(pluginsDir, "linux", "arm64")
 	baseFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-kimi.5.so")
-	candFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-11.so")
+	candFile := filepath.Join(linuxArm64Dir, "cpa-apply-patch-v0.4.4-12.so")
 
 	h := pluginhost.New()
 	t.Cleanup(h.ShutdownAll)
@@ -408,23 +408,24 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 		t.Fatalf("baseline paired control must succeed on fake upstream, got %d", pcode)
 	}
 
-	// 2. Hot-swap .so to v0.4.4-11 with flag still absent (default false): behavior-neutral.
+	// 2. Hot-swap .so to v0.4.4-12 with explicit false: preserve the legacy ablation.
 	if err := os.Rename(baseFile, baseFile+".bak-pre-kimi.6"); err != nil {
 		t.Fatalf("rename baseline .so to .bak: %v", err)
 	}
 	kapWritePluginFile(t, candFile, candPath, 0o755)
-	kapApplyYAML(t, h, pluginsDir, nil)
-	kapAssertVersion(t, h, "0.4.4-11")
+	off := false
+	kapApplyYAML(t, h, pluginsDir, &off)
+	kapAssertVersion(t, h, "0.4.4-12")
 	codeNeutral, errNeutral, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
-	t.Logf("candidate .so loaded with flag default-off -> status=%d", codeNeutral)
+	t.Logf("candidate .so loaded with flag explicit-off -> status=%d", codeNeutral)
 	if codeNeutral != http.StatusBadRequest || !strings.Contains(errNeutral, "tool_call_id") {
-		t.Fatalf("new .so with flag default-off must be behavior-neutral (still 400), got %d err=%s", codeNeutral, errNeutral)
+		t.Fatalf("new .so with flag explicit-off must be behavior-neutral (still 400), got %d err=%s", codeNeutral, errNeutral)
 	}
 
 	// 3. Enable repair_orphan_tool_outputs: true via config (simulating PATCH plugin config).
 	on := true
 	kapApplyYAML(t, h, pluginsDir, &on)
-	kapAssertVersion(t, h, "0.4.4-11")
+	kapAssertVersion(t, h, "0.4.4-12")
 
 	beforeReqs, _, _ := up.snapshot()
 	codeOK, bodyOK, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
@@ -500,6 +501,17 @@ func TestCPAApplyPatchKimiOrphanFakeWire(t *testing.T) {
 		t.Fatalf("plugin unhealthy after malformed body: status=%d", codeAfterBad)
 	}
 	t.Log("malformed input fail-closed probe passed; subsequent valid request succeeded")
+
+	// Missing repair config must use the new default in both execution modes.
+	kapApplyYAML(t, h, pluginsDir, nil)
+	beforeDefault, _, _ := up.snapshot()
+	defaultCode, _, _ := kapRunKimiNonStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	defaultStreamCode, _, defaultStreamErr := kapRunKimiStream(srv.URL, h, "kimi-k3.1-pro", "gpt-6.1-sol", orphanPayload)
+	afterDefault, _, defaultWire := up.snapshot()
+	if defaultCode != http.StatusOK || defaultStreamCode != http.StatusOK || defaultStreamErr != nil || afterDefault != beforeDefault+2 {
+		t.Fatalf("missing-key orphan default: nonstream=%d stream=%d err=%v attempts=%d", defaultCode, defaultStreamCode, defaultStreamErr, afterDefault-beforeDefault)
+	}
+	kapAssertFinalWireNoOrphanAndHasMessage(t, defaultWire, "codex_app", "SYNTHETIC_ORPHAN_OK")
 
 	// 4. Rollback .so back to kimi.5 (flag off) without host restart.
 	if err := os.Rename(candFile, candFile+".rolled-back"); err != nil {

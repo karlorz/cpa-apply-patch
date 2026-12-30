@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/pluginapi"
 	"github.com/tidwall/gjson"
 )
 
@@ -177,5 +179,114 @@ func TestRewriteNamespaceCustomExec(t *testing.T) {
 	out2, changed2 := rewriteRequestBody(cfg, in2)
 	if !changed2 || gjson.GetBytes(out2, "additional_tools.0.type").String() != "function" {
 		t.Fatalf("additional_tools exec not rewritten: %s", out2)
+	}
+}
+
+func TestKimiInstallDefaultsAndRegistration(t *testing.T) {
+	configureOrphanYAML(t, "")
+	t.Cleanup(func() { configureOrphanYAML(t, "") })
+	cfg := loadedConfig()
+	if !cfg.Enabled || !cfg.BackendClaude || !cfg.BackendXAI || !cfg.BackendKimi || !cfg.RepairOrphanToolOutputs || !cfg.KimiAgentMessageContentCompat {
+		t.Fatalf("missing install defaults: %+v", cfg)
+	}
+	if !reflect.DeepEqual(cfg.Models, []string{"*"}) || !reflect.DeepEqual(cfg.Tools, []string{"apply_patch", "exec"}) {
+		t.Fatalf("install filters: models=%v tools=%v", cfg.Models, cfg.Tools)
+	}
+	if cfg.DebugStreamTiming || cfg.Kimi400Manifest || cfg.KimiReasoningInputCompat || cfg.KimiAgentMessageRejectLossy {
+		t.Fatalf("diagnostic or experimental default enabled: %+v", cfg)
+	}
+	want := map[string]any{
+		"enabled":                           true,
+		"backend_claude":                    true,
+		"backend_xai":                       true,
+		"backend_kimi":                      true,
+		"models":                            []string{"*"},
+		"tools":                             []string{"apply_patch", "exec"},
+		"repair_orphan_tool_outputs":        true,
+		"kimi_agent_message_content_compat": true,
+		"debug_stream_timing":               false,
+		"kimi400_manifest":                  false,
+		"kimi_reasoning_input_compat":       false,
+		"kimi_agent_message_reject_lossy":   false,
+	}
+	reg := pluginRegistration()
+	if reg.SchemaVersion != 1 || len(reg.Metadata.ConfigFields) != len(want) {
+		t.Fatalf("registration schema=%d fields=%d", reg.SchemaVersion, len(reg.Metadata.ConfigFields))
+	}
+	for _, field := range reg.Metadata.ConfigFields {
+		value, exists := want[field.Name]
+		if !exists || !reflect.DeepEqual(field.Default, value) {
+			t.Fatalf("registration default %s=%#v want %#v", field.Name, field.Default, value)
+		}
+		delete(want, field.Name)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing defaults: %v", want)
+	}
+	wire, err := json.Marshal(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy struct {
+		SchemaVersion uint32             `json:"schema_version"`
+		Metadata      pluginapi.Metadata `json:"metadata"`
+	}
+	if err := json.Unmarshal(wire, &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if legacy.SchemaVersion != 1 || legacy.Metadata.Version != pluginVersion || len(legacy.Metadata.ConfigFields) != 12 {
+		t.Fatalf("legacy registration metadata changed: %+v", legacy)
+	}
+	var decoded struct {
+		Metadata struct {
+			ConfigFields []map[string]any
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal(wire, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range decoded.Metadata.ConfigFields {
+		if value, exists := field["Default"]; !exists || value == nil {
+			t.Fatalf("wire default omitted for %v", field["Name"])
+		}
+	}
+}
+
+func TestKimiInstallDefaultsPreserveExplicitOverrides(t *testing.T) {
+	t.Cleanup(func() { configureOrphanYAML(t, "") })
+	configureOrphanYAML(t, "backend_kimi: false\nmodels: []\ntools: []\nrepair_orphan_tool_outputs: false\nkimi_agent_message_content_compat: false\n")
+	cfg := loadedConfig()
+	if cfg.BackendKimi || cfg.RepairOrphanToolOutputs || cfg.KimiAgentMessageContentCompat || len(cfg.Models) != 0 || len(cfg.Tools) != 0 {
+		t.Fatalf("explicit disable/empty overwritten: %+v", cfg)
+	}
+	configureOrphanYAML(t, "debug_stream_timing: true\n")
+	cfg = loadedConfig()
+	if !cfg.BackendKimi || !cfg.RepairOrphanToolOutputs || !cfg.KimiAgentMessageContentCompat || !cfg.DebugStreamTiming {
+		t.Fatalf("partial config lost defaults: %+v", cfg)
+	}
+}
+
+func TestKimiInstallDefaultsRewriteAndOptOut(t *testing.T) {
+	t.Cleanup(func() { configureOrphanYAML(t, "") })
+	body := `{"model":"kimi-k3.1-pro","tools":[{"type":"custom","name":"exec"}],"input":[{"type":"agent_message","content":[{"type":"input_text","text":"SYNTH_VISIBLE"},{"type":"encrypted_content","encrypted_content":"SYNTH_UNSUPPORTED"}]},{"type":"function_call_output","name":"worker","output":"SYNTH_ORPHAN"}]}`
+	configureOrphanYAML(t, "")
+	out, changed := kimiAfterAuthBody(t, body)
+	if !changed || gjson.Get(out, "tools.0.type").String() != "function" || gjson.Get(out, "input.0.type").String() != "message" || gjson.Get(out, "input.1.type").String() != "message" {
+		t.Fatalf("install defaults did not rewrite Kimi shape: %s", out)
+	}
+	if !strings.Contains(out, "SYNTH_VISIBLE") || !strings.Contains(out, "SYNTH_ORPHAN") || strings.Contains(out, "SYNTH_UNSUPPORTED") {
+		t.Fatalf("compatibility content contract changed: %s", out)
+	}
+	for _, override := range []string{"backend_kimi: false\n", "models: []\n"} {
+		configureOrphanYAML(t, override)
+		got, changed := kimiAfterAuthBody(t, body)
+		if changed || got != body {
+			t.Fatalf("explicit bypass %q rewrote request", override)
+		}
+	}
+	configureOrphanYAML(t, "tools: []\nrepair_orphan_tool_outputs: false\nkimi_agent_message_content_compat: false\n")
+	out, _ = kimiAfterAuthBody(t, body)
+	if gjson.Get(out, "tools.0.type").String() != "custom" || !strings.Contains(out, "SYNTH_UNSUPPORTED") || gjson.Get(out, "input.1.type").String() != "function_call_output" {
+		t.Fatalf("explicit compatibility/tool opt-out lost: %s", out)
 	}
 }

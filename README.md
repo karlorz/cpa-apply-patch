@@ -1,5 +1,35 @@
 # cpa-apply-patch
 
+## v0.4.4-12 source candidate: Kimi installation defaults
+
+This local candidate sets `enabled`, all existing backend toggles,
+`repair_orphan_tool_outputs`, and `kimi_agent_message_content_compat` to `true`,
+with `models: ["*"]` and `tools: ["apply_patch", "exec"]`. Debug timing,
+`kimi400_manifest`, `kimi_reasoning_input_compat`, and experimental
+`kimi_agent_message_reject_lossy` remain `false`. Registration advertises the
+same defaults through the existing metadata wire format, including explicit
+`false` values. The pinned v7 SDK remains unchanged.
+
+**Compatibility risk:** agent-message content compatibility omits unsupported
+parts, including `encrypted_content`, files, and audio. Such omitted parts can
+contain actual delegated task/result text. Enabling this default can prevent
+the historical Kimi schema error while losing that context. The transform does
+not recover encrypted delegation or prove multi-agent semantic correctness.
+
+Explicit persisted `false`, empty lists, and custom values continue to override
+these defaults. This candidate cannot recover deleted configuration or replace
+an explicit all-off/empty configuration already saved by a panel. Its effective
+configuration must be verified after an authorized install. The inspected
+management frontend currently discards metadata defaults, so its form display
+needs independent qualification. Save/reopen and update/reinstall preservation
+remain required acceptance checks.
+
+This candidate is unpublished and unvalidated. Go formatting, tests, vet, native
+ABI, and real-host fake-upstream checks require a separately approved hosted CI
+run. The existing `.11` release and production state are unchanged by these
+source edits. The shared default tool list also includes `exec` on enabled
+Claude/xAI bridges; those routes require regression coverage. Historical sections below retain their version-specific evidence.
+
 > **karlorz fork** of [zhangziming1124/cpa-apply-patch](https://github.com/zhangziming1124/cpa-apply-patch) `v0.4.4`. Tagged baseline `v0.4.4-kimi.5`. Adds a Kimi/DeepSeek Responses bridge for Codex `apply_patch` **and** `exec`, restores `custom_tool_call` on openai-response passthrough, and flattens MultiAgentV2 `agent_message` items. Upstream README below is unchanged except for the Kimi config keys, directory listing, and the Kimi generic-400 section. Current development branch `prodops/kimi-generic400-v0.4.4-kimi.7` adds default-off `kimi.6` (`repair_orphan_tool_outputs`) and `kimi.7` (`kimi400_manifest`, `kimi_reasoning_input_compat`, `kimi_agent_message_content_compat`) flags; `kimi.6` and `kimi.7` are development versions without tags/releases, and `registry.json` is unchanged.
 >
 > **v0.4.4-kimi.9 private staging candidate (not released):** strict default-off fail-closed semantic guard; companion CPA/New API candidates required for safe activation. Existing store registry remains unchanged; the registry file here is staging-only until separately approved promotion. This is not encrypted context restoration.
@@ -52,10 +82,10 @@ GPT 系模型走 CPA 原生路径,插件对它们**结构性零干预**:请求�
          backend_kimi: true
          models: ["*"]            # 为哪些模型桥接;支持前缀通配 claude*、grok*、kimi*
          tools: ["apply_patch", "exec"]   # 桥接哪些 freeform 工具;* = 全部 custom 工具
-         repair_orphan_tool_outputs: false  # 可选：仅 Kimi 路径把无 call_id 的 function_call_output 改为 user 消息（默认关闭）
+         repair_orphan_tool_outputs: true   # Kimi 默认修复无 call_id 的 function_call_output
          kimi400_manifest: false              # 可选：仅 Kimi 路径输出脱敏结构清单到 stderr（默认关闭）
          kimi_reasoning_input_compat: false   # 可选：旗标 A，移除 Kimi reasoning encrypted_content 与 null content（默认关闭）
-         kimi_agent_message_content_compat: false # 可选：旗标 B，Kimi 路径 agent_message 仅保留合法文字/图片 part（默认关闭，非无损：省略每个 encrypted_content 及不支持 part，可能丢失明文任务）
+         kimi_agent_message_content_compat: true # 旗标 B 默认开启；有损：省略 encrypted_content/不支持 part，可能丢失明文任务
    ```
 
    完整示例见 [`configs/cpa-config.example.yaml`](configs/cpa-config.example.yaml)。
@@ -102,9 +132,9 @@ Linux/macOS 直接 `make build VERSION=0.2.1`。
 
 This section documents the `0.4.4-kimi.7` development candidate (`cpa-apply-patch` `.so` artifact sha256 `e212444b784a4e499a3e57871ea9c3786855140dd1862302bda3c7aa722f1484`, source commit `531935b14598af3bdfe1a890ad4532e762a5b2ea`, CI run `51839138167`) and its risk boundaries. Production Go code (`main.go` and `kimi400.go`) has a 0-byte diff against `531935b14598af3bdfe1a890ad4532e762a5b2ea`; later commits touch only docs (`README.md`, `CHANGELOG.md`, `configs/cpa-config.example.yaml`) and test-only functions in `kimi400_test.go`.
 
-### 1. Default-off scope and pipeline position
+### 1. Historical kimi.7 default-off scope and pipeline position
 
-All three `kimi.7` flags default to `false` in `defaultPluginConfig` and use `*bool` fields in `configOverlay` so an absent YAML key keeps `false`. Flag A (`kimi_reasoning_input_compat`) and flag B (`kimi_agent_message_content_compat`) run only when all of these hold:
+At the historical `kimi.7` version, all three flags defaulted to `false`. In the `.12` source candidate, flag B defaults to `true`; flag A and diagnostics remain `false`. The `*bool` overlay preserves explicit choices. Flag A (`kimi_reasoning_input_compat`) and flag B (`kimi_agent_message_content_compat`) run only when all of these hold:
 
 - `enabled: true` and `backend_kimi: true`, `SourceFormat` equal to `openai-response` (case-insensitive), `requestBackendEnabled` true, and `modelEnabled` (`models` filter) true.
 - `ToFormat` (trimmed, lowercased) is `openai-response` or `kimi`. On Codex Responses passthrough to Kimi, `KimiExecutor.RequestToFormat` returns `openai-response` (`kimi_executor.go:61-69`).
@@ -328,7 +358,7 @@ Backups currently preserved on `cloud01` (base `/data/coolify/services/f3aneoys9
 
 Rollback options:
 
-1. **Flag-only rollback to legacy flatten (config hot reload, no binary swap)**: set `plugins.configs.cpa-apply-patch.kimi_agent_message_content_compat: false` (or remove the key, since default is `false`) via native Management UI Save. This restores exact pre-flag-B `agentMessageAsUser` behavior on Kimi — which **also restores the generic HTTP 400** on Kimi requests containing `agent_message` `encrypted_content` parts. Leave `kimi_reasoning_input_compat: false` and `kimi400_manifest: false` for the minimal A-off/B-off baseline.
+1. **Flag-only rollback to legacy flatten (config hot reload, no binary swap)**: set `plugins.configs.cpa-apply-patch.kimi_agent_message_content_compat: false` (for `.12`, keep explicit `false`; removing the key restores its `true` default) via native Management UI Save. This restores exact pre-flag-B `agentMessageAsUser` behavior on Kimi — which **also restores the generic HTTP 400** on Kimi requests containing `agent_message` `encrypted_content` parts. Leave `kimi_reasoning_input_compat: false` and `kimi400_manifest: false` for the minimal A-off/B-off baseline.
 2. **Full binary rollback to `kimi.6`**: restore `config.yaml` from the original backup above (or remove only the three `kimi.7` keys from `plugins.configs.cpa-apply-patch`), and restore the active plugin `.so` from the `kimi.6` backup to the active `cpa-apply-patch-v0.4.4-kimi.6.so` filename via the native Management UI plugin load flow (hot-load supported, no container restart required — offline fake-wire Stage 8 verified in-process rollback byte-identical final wire and `fused=false`). After either rollback, verify `ListPlugins` metadata version/sha256/`fused=false`/`effective_enabled=true`, `request-retry: 0`, PID `2336074` health and `RestartCount=0`, and retained backup hashes.
 
 ### 7. Literal test coverage and live acceptance evidence (exact scope)

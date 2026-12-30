@@ -17,7 +17,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 	if !numericTrainPattern.MatchString(pluginVersion) {
 		t.Fatalf("pluginVersion = %q, want numeric suffix train M.m.p-N", pluginVersion)
 	}
-	const expectedVersion = "0.4.4-11"
+	const expectedVersion = "0.4.4-12"
 	if pluginVersion != expectedVersion {
 		t.Fatalf("pluginVersion = %q, want %q", pluginVersion, expectedVersion)
 	}
@@ -51,7 +51,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 	memberName := "cpa-apply-patch-v" + pluginVersion + ".so"
 	zipName := "cpa-apply-patch_" + pluginVersion + "_linux_arm64.zip"
 	tagName := "v" + pluginVersion
-	if tagName != "v0.4.4-11" || zipName != "cpa-apply-patch_0.4.4-11_linux_arm64.zip" || memberName != "cpa-apply-patch-v0.4.4-11.so" {
+	if tagName != "v0.4.4-12" || zipName != "cpa-apply-patch_0.4.4-12_linux_arm64.zip" || memberName != "cpa-apply-patch-v0.4.4-12.so" {
 		t.Fatalf("unexpected release names: tag=%s zip=%s member=%s", tagName, zipName, memberName)
 	}
 
@@ -77,7 +77,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 	if strings.Contains(workflow, "cpa-apply-patch-v0.4.4-kimi.9.so") || strings.Contains(workflow, "VERSION=0.4.4-kimi.9") {
 		t.Fatal("ci.yml still carries stale kimi.9 candidate artifact labels")
 	}
-	gofmtLine := "out=\"$(gofmt -l main.go kimi400.go kimi_semantic_guard.go kimi_semantic_guard_test.go orphan_output_test.go kimi400_test.go kimi_tool_dedup.go kimi_tool_dedup_test.go numeric-release-metadata_test.go)\""
+	gofmtLine := "out=\"$(gofmt -l main.go backend_test.go kimi400.go kimi_semantic_guard.go kimi_semantic_guard_test.go orphan_output_test.go kimi400_test.go kimi_tool_dedup.go kimi_tool_dedup_test.go numeric-release-metadata_test.go)\""
 	if !strings.Contains(workflow, gofmtLine) {
 		t.Fatalf("ci.yml gofmt check missing kimi_tool_dedup.go or kimi_tool_dedup_test.go")
 	}
@@ -181,7 +181,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 		"go test -tags cpa_fakewire_harness",
 		"CGO_ENABLED=1",
 		"CPA_KTD_CANDIDATE_SO=",
-		"candidate/dist/cpa-apply-patch-v0.4.4-11.so",
+		"candidate/dist/cpa-apply-patch-v0.4.4-12.so",
 		"^TestKAPKTD(ToolDedupEquivalentFinalWire|ToolDedupStreamFinalWireAndRestore|ToolDedupConflictZeroUpstreamAndNoRetry|ToolDedupStrictUnsafePrecedence)$",
 		"TestKAPKTDToolDedupEquivalentFinalWire",
 		"TestKAPKTDToolDedupStreamFinalWireAndRestore",

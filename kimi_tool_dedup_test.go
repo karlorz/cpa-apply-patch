@@ -18,6 +18,12 @@ import (
 func ktdTestConfig(t *testing.T, extraYAML string) registration {
 	t.Helper()
 	base := "enabled: true\nbackend_claude: true\nbackend_xai: true\nbackend_kimi: true\nmodels: [\"*\"]\ntools: [\"apply_patch\", \"exec\"]\n"
+	if !strings.Contains(extraYAML, "kimi_agent_message_content_compat:") {
+		base += "kimi_agent_message_content_compat: false\n"
+	}
+	if !strings.Contains(extraYAML, "repair_orphan_tool_outputs:") {
+		base += "repair_orphan_tool_outputs: false\n"
+	}
 	reg, err := strictKimiConfig(t, base+extraYAML, 16)
 	if err != nil {
 		t.Fatalf("configure failed: %v", err)

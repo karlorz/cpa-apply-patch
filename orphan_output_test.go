@@ -63,10 +63,10 @@ func kimiAfterAuthBody(t *testing.T, body string) (string, bool) {
 	return string(resp.Body), true
 }
 
-func TestRepairOrphanToolOutputsDefaultOff(t *testing.T) {
-	configureOrphanYAML(t, "enabled: true\nbackend_kimi: true\nmodels: [\"*\"]\ntools: [apply_patch, exec]\n")
+func TestRepairOrphanToolOutputsExplicitOff(t *testing.T) {
+	configureOrphanYAML(t, "enabled: true\nbackend_kimi: true\nmodels: [\"*\"]\ntools: [apply_patch, exec]\nrepair_orphan_tool_outputs: false\n")
 	if loadedConfig().RepairOrphanToolOutputs {
-		t.Fatal("repair_orphan_tool_outputs must default to false")
+		t.Fatal("explicit false must disable orphan repair")
 	}
 	if loadedConfig().BackendKimi != true || loadedConfig().BackendClaude != true || loadedConfig().BackendXAI != true {
 		t.Fatal("absent backend booleans must keep defaults")
@@ -80,8 +80,8 @@ func TestRepairOrphanToolOutputsDefaultOff(t *testing.T) {
 
 func TestRepairOrphanToolOutputsVersionAndConfigField(t *testing.T) {
 	configureOrphanYAML(t, "")
-	if loadedConfig().RepairOrphanToolOutputs {
-		t.Fatal("empty YAML config must keep repair flag false")
+	if !loadedConfig().RepairOrphanToolOutputs {
+		t.Fatal("empty YAML config must enable orphan repair")
 	}
 	configureOrphanYAML(t, "repair_orphan_tool_outputs: true\n")
 	if !loadedConfig().RepairOrphanToolOutputs {
@@ -104,8 +104,8 @@ func TestRepairOrphanToolOutputsVersionAndConfigField(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatalf("registration decode: %v", err)
 	}
-	if reg.Metadata.Version != "0.4.4-11" {
-		t.Fatalf("plugin version = %q, want 0.4.4-11", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.4.4-12" {
+		t.Fatalf("plugin version = %q, want 0.4.4-12", reg.Metadata.Version)
 	}
 	if reg.Metadata.Author != "karlorz" || reg.Metadata.GitHubRepository != "https://github.com/karlorz/cpa-apply-patch" {
 		t.Fatalf("plugin metadata ownership changed: author=%q repo=%q", reg.Metadata.Author, reg.Metadata.GitHubRepository)

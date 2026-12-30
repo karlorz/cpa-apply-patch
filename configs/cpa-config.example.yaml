@@ -14,20 +14,20 @@ plugins:
       tools:
         - apply_patch
         - exec
-      # 仅 Kimi 请求路径：把无 call_id 的 function_call_output 改为 user 消息（默认 false）
-      repair_orphan_tool_outputs: false
-      # 以下三个开关默认均为 false（仅 Kimi 请求路径生效，详见 README「Kimi generic 400 and encrypted_content risks」）：
+      # 仅 Kimi 请求路径：把无 call_id 的 function_call_output 改为 user 消息（默认 true）
+      repair_orphan_tool_outputs: true
+      # 以下诊断/推理开关默认 false；旗标 B 默认 true（仅 Kimi 请求路径生效，详见 README「Kimi generic 400 and encrypted_content risks」）：
       # 调试诊断：输出脱敏字段清单 JSON 到 stderr（不含提示词/工具参数/原始 call_id），默认 false
       kimi400_manifest: false
       # 旗标 A（默认 false）：移除 Kimi reasoning 输入项的 encrypted_content 与显式 null content；
       # 注意：实测证明修复 generic 400 不需要旗标 A；保持 false 可让 reasoning 密文原样送上游
       kimi_reasoning_input_compat: false
-      # 旗标 B（默认 false）：在 Kimi 路径把 agent_message 展平为 user 消息（严格 allowlist：仅保留字符串 text 的 input_text/output_text（output_text 映射为 input_text）及合法非空字符串 image_url 的 input_image）。
+      # 旗标 B（默认 true）：在 Kimi 路径把 agent_message 展平为 user 消息（严格 allowlist：仅保留字符串 text 的 input_text/output_text（output_text 映射为 input_text）及合法非空字符串 image_url 的 input_image）。
       # 取舍（非无损）：每一个 encrypted_content 部件以及所有不支持的部件/形态（input_file、音频、未知类型、非对象元素、非字符串 text、缺失/空白/非字符串 image_url 等）都会被省略。
       # 上游 #7083 证明 encrypted_content 字符串里可能是普通明文委派任务（混合 provider 父模型在 Codex spawn_agent schema encrypted:true 下返回明文任务），因此省略会连同实际明文任务/结果一起丢失，不只是省略不可读密文。
       # 纯被省略内容且带非空 From/To 标签时仅保留 From...to 标签文字（无占位符；原生 Message Type 等头部或标签保留不等于任务保留）；无标签时仅输出占位符 [non-text agent content omitted]。
-      # 回滚方式：改回 false 或删除该键（恢复旧展平行为，原样转发 encrypted_content，并可能恢复 Kimi 400）。
-      kimi_agent_message_content_compat: false
+      # 回滚方式：显式改为 false（恢复旧展平行为，原样转发 encrypted_content，并可能恢复 Kimi 400）；删除该键恢复 true。
+      kimi_agent_message_content_compat: true
       # 实验严格模式（默认 false）：拒绝不能安全展平的 agent_message；不猜测 encrypted_content 明密文。
       # 必须先在支持 schema>=2 的确切宿主与网关验证拒绝/重试行为；不是生产配置建议。
       kimi_agent_message_reject_lossy: false

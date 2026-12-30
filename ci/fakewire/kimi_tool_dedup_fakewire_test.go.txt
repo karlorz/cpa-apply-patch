@@ -42,7 +42,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const kapktdCandidateVersion = "0.4.4-11"
+const kapktdCandidateVersion = "0.4.4-12"
 
 // Must match ktdConflictBody in plugin kimi_tool_dedup.go byte-for-byte.
 const kapktdWantConflictBody = `{"error":{"message":"Kimi tool declarations contain conflicting or ambiguous definitions for the same tool name.","type":"invalid_request_error","code":"kimi_tool_declaration_conflict","param":"tools"}}`
@@ -146,7 +146,7 @@ func kapktdLoadHost(t *testing.T, strict bool, manifest bool) *pluginhost.Host {
 		t.Fatalf("read candidate .so: %v", err)
 	}
 	dir := t.TempDir()
-	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-11"+pluginhost.PluginExtension(runtime.GOOS))
+	target := filepath.Join(dir, runtime.GOOS, runtime.GOARCH, "cpa-apply-patch-v0.4.4-12"+pluginhost.PluginExtension(runtime.GOOS))
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +177,31 @@ func kapktdLoadHost(t *testing.T, strict bool, manifest bool) *pluginhost.Host {
 		}
 		if info.Metadata.Version != kapktdCandidateVersion {
 			t.Fatalf("candidate plugin version = %q, want %q (candidate metadata version mismatch)", info.Metadata.Version, kapktdCandidateVersion)
+		}
+		wantDefaults := map[string]string{
+			"enabled":                           "true",
+			"backend_claude":                    "true",
+			"backend_xai":                       "true",
+			"backend_kimi":                      "true",
+			"models":                            `["*"]`,
+			"tools":                             `["apply_patch","exec"]`,
+			"repair_orphan_tool_outputs":        "true",
+			"kimi_agent_message_content_compat": "true",
+			"debug_stream_timing":               "false",
+			"kimi400_manifest":                  "false",
+			"kimi_reasoning_input_compat":       "false",
+			"kimi_agent_message_reject_lossy":   "false",
+		}
+		for _, field := range info.Metadata.ConfigFields {
+			want, ok := wantDefaults[field.Name]
+			raw, err := json.Marshal(field.Default)
+			if !ok || err != nil || string(raw) != want {
+				t.Fatalf("host-decoded default %s=%s want %s err=%v", field.Name, raw, want, err)
+			}
+			delete(wantDefaults, field.Name)
+		}
+		if len(wantDefaults) != 0 {
+			t.Fatalf("host lost config defaults: %v", wantDefaults)
 		}
 		t.Logf("KAPKTD_PLUGIN version=%s artifact_sha256=%s", info.Metadata.Version, info.ArtifactSHA256)
 	}
