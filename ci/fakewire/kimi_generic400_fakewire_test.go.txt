@@ -682,8 +682,29 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 	kap400AssertVersion(t, h, "0.4.4-13")
 	codeOff, _ := kap400RunNonStream(srv.URL, h, "kimi-k3.1-pro(max)", "gpt-6.1-sol", f1)
 	_, _, wireK7Off, _ := up.snapshot()
-	if codeOff != http.StatusBadRequest || !bytes.Equal(wireK7Off, wireKimi6) {
-		t.Fatalf("explicit-off candidate must be byte-identical on wire to kimi.6: code=%d equal=%t", codeOff, bytes.Equal(wireK7Off, wireKimi6))
+	// v0.4.4-13 bridge preserves Lark grammar guidance from custom tool format on bridged exec description.
+	execGrammarSuffix := "\n\nCall this tool with a JSON object whose input field matches the following grammar.\n\nInput grammar (lark):\nstart: /.+/..."
+	var addRoot map[string]any
+	if err := json.Unmarshal([]byte(kap400AdditionalToolsJSON), &addRoot); err != nil {
+		t.Fatalf("addTools parse: %v", err)
+	}
+	for _, nsRaw := range addRoot["tools"].([]any) {
+		ns := nsRaw.(map[string]any)
+		if ns["name"] != "functions" {
+			continue
+		}
+		for _, tRaw := range ns["tools"].([]any) {
+			tm := tRaw.(map[string]any)
+			if tm["type"] == "custom" && tm["name"] == "exec" {
+				fm := tm["format"].(map[string]any)
+				execGrammarSuffix = "\n\nCall this tool with a JSON object whose input field matches the following grammar.\n\nInput grammar (" + fm["syntax"].(string) + "):\n" + fm["definition"].(string)
+			}
+		}
+	}
+	canonK6, k6ExecFn, _, errK6 := kap400StripExecGrammarSuffix(wireKimi6, execGrammarSuffix)
+	canonK7, k7ExecFn, k7Stripped, errK7 := kap400StripExecGrammarSuffix(wireK7Off, execGrammarSuffix)
+	if errK6 != nil || errK7 != nil || k6ExecFn == 0 || k7ExecFn != k6ExecFn || k7Stripped != k6ExecFn || !bytes.Equal(canonK7, canonK6) {
+		t.Fatalf("explicit-off candidate wire delta beyond exec grammar guidance: code=%d k6Exec=%d k7Exec=%d k7Stripped=%d eq=%t", codeOff, k6ExecFn, k7ExecFn, k7Stripped, bytes.Equal(canonK7, canonK6))
 	}
 	t.Logf("KAP400_STAGE2 candidate explicit-off byte-identical final wire=true status=%d", codeOff)
 
@@ -899,4 +920,34 @@ func TestCPAApplyPatchKimiGeneric400FakeWire(t *testing.T) {
 		t.Fatalf("rollback wire must equal stage1 baseline wire byte-for-byte: equal=%t code=%d", bytes.Equal(wireRB, wireKimi6), codeRB)
 	}
 	t.Logf("KAP400_STAGE8 rollback to kimi.6 byte-identical final wire=true fused=false")
+}
+
+func kap400StripExecGrammarSuffix(wire []byte, suffix string) (canon []byte, execFn int, stripped int, err error) {
+	var doc any
+	if err = json.Unmarshal(wire, &doc); err != nil {
+		return nil, 0, 0, err
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if x["type"] == "function" && x["name"] == "exec" {
+				execFn++
+				if desc, ok := x["description"].(string); ok && strings.HasSuffix(desc, suffix) {
+					x["description"] = strings.TrimSuffix(desc, suffix)
+					stripped++
+				}
+			}
+			for _, mv := range x {
+				walk(mv)
+			}
+		case []any:
+			for _, ev := range x {
+				walk(ev)
+			}
+		}
+	}
+	walk(doc)
+	canon, err = json.Marshal(doc)
+	return canon, execFn, stripped, err
 }
