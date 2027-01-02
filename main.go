@@ -53,10 +53,12 @@ import "C"
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -75,7 +77,7 @@ import (
 
 const (
 	pluginName    = "cpa-apply-patch"
-	pluginVersion = "0.4.4-12"
+	pluginVersion = "0.4.4-13"
 )
 
 type pluginConfig struct {
@@ -90,6 +92,8 @@ type pluginConfig struct {
 	DebugStreamTiming             bool `yaml:"debug_stream_timing"`
 	Kimi400Manifest               bool `yaml:"kimi400_manifest"`
 	KimiReasoningInputCompat      bool `yaml:"kimi_reasoning_input_compat"`
+	KimiToolSearchInlineTools     bool `yaml:"kimi_tool_search_inline_tools"`
+	KimiFunctionDescVariantDedup  bool `yaml:"kimi_function_desc_variant_dedup"`
 	KimiAgentMessageContentCompat bool `yaml:"kimi_agent_message_content_compat"`
 	KimiAgentMessageRejectLossy   bool `yaml:"kimi_agent_message_reject_lossy"`
 }
@@ -106,6 +110,8 @@ func defaultPluginConfig() pluginConfig {
 		DebugStreamTiming:             false,
 		Kimi400Manifest:               false,
 		KimiReasoningInputCompat:      false,
+		KimiToolSearchInlineTools:     false,
+		KimiFunctionDescVariantDedup:  false,
 		KimiAgentMessageContentCompat: true,
 	}
 }
@@ -122,6 +128,8 @@ type configOverlay struct {
 	DebugStreamTiming             *bool    `yaml:"debug_stream_timing"`
 	Kimi400Manifest               *bool    `yaml:"kimi400_manifest"`
 	KimiReasoningInputCompat      *bool    `yaml:"kimi_reasoning_input_compat"`
+	KimiToolSearchInlineTools     *bool    `yaml:"kimi_tool_search_inline_tools"`
+	KimiFunctionDescVariantDedup  *bool    `yaml:"kimi_function_desc_variant_dedup"`
 	KimiAgentMessageContentCompat *bool    `yaml:"kimi_agent_message_content_compat"`
 	KimiAgentMessageRejectLossy   *bool    `yaml:"kimi_agent_message_reject_lossy"`
 }
@@ -304,6 +312,12 @@ func configure(raw []byte) error {
 		if overlay.KimiReasoningInputCompat != nil {
 			cfg.KimiReasoningInputCompat = *overlay.KimiReasoningInputCompat
 		}
+		if overlay.KimiToolSearchInlineTools != nil {
+			cfg.KimiToolSearchInlineTools = *overlay.KimiToolSearchInlineTools
+		}
+		if overlay.KimiFunctionDescVariantDedup != nil {
+			cfg.KimiFunctionDescVariantDedup = *overlay.KimiFunctionDescVariantDedup
+		}
 		if overlay.KimiAgentMessageContentCompat != nil {
 			cfg.KimiAgentMessageContentCompat = *overlay.KimiAgentMessageContentCompat
 		}
@@ -434,6 +448,12 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 	}
 	var origToolEvidence map[string][]byte
 	var toolDedupStats ktdToolDedupStats
+	if k400Scope && cfg.KimiFunctionDescVariantDedup {
+		if dvBody, dvChanged := collapseFunctionDescOnlyDuplicates(inBody); dvChanged {
+			inBody = dvBody
+			changed = true
+		}
+	}
 	if k400Scope {
 		var preflightTerm *kimiTerminationResponse
 		origToolEvidence, toolDedupStats, preflightTerm = preflightKimiToolDeclarations(inBody)
@@ -485,6 +505,12 @@ func interceptRequestAfterAuth(raw []byte) ([]byte, error) {
 		}
 		if dedupChanged {
 			newBody = dedupedBody
+			changed = true
+		}
+	}
+	if k400Scope && cfg.KimiToolSearchInlineTools {
+		if tsBody, tsChanged := normalizeKimiToolSearchContainersForKimi(newBody); tsChanged {
+			newBody = tsBody
 			changed = true
 		}
 	}
@@ -641,7 +667,7 @@ func rewriteRequestBody(cfg pluginConfig, body []byte) ([]byte, bool) {
 	if input := gjson.GetBytes(body, "input"); input.Exists() && input.IsArray() {
 		for i, item := range input.Array() {
 			switch item.Get("type").String() {
-			case "additional_tools", "namespace":
+			case "additional_tools", "namespace", "tool_search_output":
 				body, ok = rewriteToolArray(cfg, body, fmt.Sprintf("input.%d.tools", i))
 				changed = changed || ok
 				body, ok = rewriteToolArray(cfg, body, fmt.Sprintf("input.%d.children", i))
@@ -887,7 +913,7 @@ func rewriteToolArray(cfg pluginConfig, body []byte, path string) ([]byte, bool)
 			if name == "" || !matchesAny(cfg.Tools, name) {
 				continue
 			}
-			raw, errMarshal := json.Marshal(customToolAsFunction(name, tool.Get("description").String()))
+			raw, errMarshal := json.Marshal(customToolAsFunctionForTool(name, tool.Get("description").String(), tool.Get("format")))
 			if errMarshal != nil {
 				continue
 			}
@@ -940,6 +966,286 @@ func customToolAsFunction(name, description string) map[string]any {
 	}
 }
 
+// collapseFunctionDescOnlyDuplicates runs BEFORE ktd preflight when explicitly enabled.
+// It removes ONLY lower-priority duplicate type:"function" leaves when every field
+// except description is canonically identical to an already-seen declaration of the
+// same emitted name. Higher-priority original leaf (and its description) wins; all
+// tool call/output history and call_ids are untouched. Any parameters/type/custom
+// difference leaves the leaves intact for ktd strict preflight conflict (400).
+func collapseFunctionDescOnlyDuplicates(body []byte) ([]byte, bool) {
+	if len(body) == 0 || !json.Valid(body) {
+		return body, false
+	}
+	root := gjson.ParseBytes(body)
+	if !root.IsObject() {
+		return body, false
+	}
+	type cand struct {
+		path        string
+		idx         int
+		emittedName string
+		typeName    string
+		schemaKey   string
+		pri         int
+		direct      bool
+		order       int
+	}
+	cands := make([]cand, 0)
+	encounter := 0
+	var visit func(arr gjson.Result, path string, nsName string, pri int)
+	visit = func(arr gjson.Result, path string, nsName string, pri int) {
+		if !arr.IsArray() {
+			return
+		}
+		for i, el := range arr.Array() {
+			if !el.IsObject() {
+				continue
+			}
+			tn := strings.TrimSpace(el.Get("type").String())
+			itemPath := fmt.Sprintf("%s.%d", path, i)
+			if tn == "namespace" {
+				ns := strings.TrimSpace(el.Get("name").String())
+				if el.Get("tools").Exists() && el.Get("tools").Type != gjson.Null {
+					visit(el.Get("tools"), itemPath+".tools", ns, pri)
+				} else if el.Get("children").Exists() && el.Get("children").Type != gjson.Null {
+					visit(el.Get("children"), itemPath+".children", ns, pri)
+				}
+				continue
+			}
+			if tn != "" && tn != "function" && tn != "custom" {
+				continue
+			}
+			local := strings.TrimSpace(el.Get("name").String())
+			if local == "" {
+				local = strings.TrimSpace(el.Get("function.name").String())
+			}
+			if local == "" {
+				continue
+			}
+			ord := encounter
+			encounter++
+			em := local
+			if nsName != "" {
+				em = ktdQualifyNamespaceToolName(nsName, local)
+			}
+			sk := "<non-function>"
+			if tn == "function" {
+				dec := json.NewDecoder(strings.NewReader(el.Raw))
+				dec.UseNumber()
+				var m map[string]any
+				if errD := dec.Decode(&m); errD == nil {
+					delete(m, "description")
+					if kb, errM := json.Marshal(m); errM == nil {
+						sum := sha256.Sum256(kb)
+						sk = fmt.Sprintf("%x", sum[:])
+					}
+				}
+			}
+			cands = append(cands, cand{path: path, idx: i, emittedName: em, typeName: tn, schemaKey: sk, pri: pri, direct: nsName == "", order: ord})
+		}
+	}
+	visit(root.Get("tools"), "tools", "", 0)
+	type src struct {
+		path string
+		arr  gjson.Result
+		ns   string
+		pri  int
+	}
+	addSrc := make([]src, 0)
+	searchSrc := make([]src, 0)
+	nsSrc := make([]src, 0)
+	inp := root.Get("input")
+	if inp.IsArray() {
+		for i, item := range inp.Array() {
+			if !item.IsObject() {
+				continue
+			}
+			it := item.Get("type")
+			if it.Type != gjson.String {
+				continue
+			}
+			switch it.String() {
+			case "additional_tools":
+				addSrc = append(addSrc, src{path: fmt.Sprintf("input.%d.tools", i), arr: item.Get("tools"), pri: 1})
+			case "tool_search_output":
+				ex := strings.TrimSpace(item.Get("execution").String())
+				if ex == "" || ex == "client" {
+					searchSrc = append(searchSrc, src{path: fmt.Sprintf("input.%d.tools", i), arr: item.Get("tools"), pri: 2})
+				}
+			case "namespace":
+				ns := strings.TrimSpace(item.Get("name").String())
+				if ns == "" {
+					continue
+				}
+				if item.Get("tools").Exists() && item.Get("tools").Type != gjson.Null {
+					nsSrc = append(nsSrc, src{path: fmt.Sprintf("input.%d.tools", i), arr: item.Get("tools"), ns: ns, pri: 3})
+				} else if item.Get("children").Exists() && item.Get("children").Type != gjson.Null {
+					nsSrc = append(nsSrc, src{path: fmt.Sprintf("input.%d.children", i), arr: item.Get("children"), ns: ns, pri: 3})
+				}
+			}
+		}
+	}
+	for _, s := range addSrc {
+		visit(s.arr, s.path, "", s.pri)
+	}
+	visit(root.Get("additional_tools"), "additional_tools", "", 1)
+	for _, s := range searchSrc {
+		visit(s.arr, s.path, "", s.pri)
+	}
+	for _, s := range nsSrc {
+		visit(s.arr, s.path, s.ns, s.pri)
+	}
+	// Note: encounter counter for namespace sources ran in loop above after other sources;
+	// sort by (pri, direct, order) so root pri0 wins over pri1 etc., stable within ties.
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].pri != cands[j].pri {
+			return cands[i].pri < cands[j].pri
+		}
+		if cands[i].direct != cands[j].direct {
+			return cands[i].direct
+		}
+		return cands[i].order < cands[j].order
+	})
+	type seenEntry struct {
+		schemaKeys map[string]bool
+	}
+	seen := make(map[string]seenEntry)
+	delByPath := make(map[string][]int)
+	for _, c := range cands {
+		prev, ok := seen[c.emittedName]
+		if ok && c.typeName == "function" && c.schemaKey != "<non-function>" {
+			if prev.schemaKeys[c.schemaKey] && len(prev.schemaKeys) == 1 {
+				delByPath[c.path] = append(delByPath[c.path], c.idx)
+				continue
+			}
+		}
+		se := prev
+		if se.schemaKeys == nil {
+			se.schemaKeys = map[string]bool{}
+		}
+		se.schemaKeys[c.schemaKey] = true
+		seen[c.emittedName] = se
+	}
+	if len(delByPath) == 0 {
+		return body, false
+	}
+	work := body
+	for pth, idxs := range delByPath {
+		sort.Sort(sort.Reverse(sort.IntSlice(idxs)))
+		for _, ix := range idxs {
+			next, err := sjson.DeleteBytes(work, fmt.Sprintf("%s.%d", pth, ix))
+			if err != nil {
+				return body, false
+			}
+			work = next
+		}
+	}
+	return work, true
+}
+
+// normalizeKimiToolSearchContainersForKimi runs AFTER ktd dedup/conflict checks succeed so
+// Item223 source priorities and strict conflict guards are untouched. Kimi native /responses
+// rejects client-only tool_search_call/tool_search_output input item types (verified upstream
+// HTTP 400). Non-empty deduped tool_search_output.tools become additional_tools; wrappers with
+// zero remaining tools and client search call records carry no tool declarations and are omitted.
+func normalizeKimiAdditionalToolsItem(item gjson.Result) string {
+	tools := item.Get("tools")
+	if !tools.IsArray() {
+		return ""
+	}
+	kept := make([]string, 0, len(tools.Array()))
+	for _, t := range tools.Array() {
+		if !t.IsObject() {
+			continue
+		}
+		if t.Get("type").String() == "namespace" {
+			ca := t.Get("tools")
+			if !ca.IsArray() || len(ca.Array()) == 0 {
+				// Empty namespace wrapper after dedup declares zero tools; Kimi rejects it.
+				continue
+			}
+			nb := []byte(t.Raw)
+			if r := t.Get("role"); r.Type == gjson.String && strings.TrimSpace(r.String()) != "" {
+				_ = r
+			}
+			if d := t.Get("description"); d.Type != gjson.String || strings.TrimSpace(d.String()) == "" {
+				nsName := strings.TrimSpace(t.Get("name").String())
+				nb, _ = sjson.SetBytes(nb, "description", "Tools namespace "+nsName)
+			}
+			kept = append(kept, string(nb))
+		} else {
+			kept = append(kept, t.Raw)
+		}
+	}
+	if len(kept) == 0 {
+		return ""
+	}
+	role := "developer"
+	if r := item.Get("role"); r.Type == gjson.String && strings.TrimSpace(r.String()) != "" {
+		role = r.String()
+	}
+	nb := []byte(item.Raw)
+	nb, err := sjson.SetRawBytes(nb, "tools", []byte("["+strings.Join(kept, ",")+"]"))
+	if err != nil {
+		return ""
+	}
+	nb, err = sjson.SetBytes(nb, "role", role)
+	if err != nil {
+		return string(nb)
+	}
+	return string(nb)
+}
+
+func normalizeKimiToolSearchContainersForKimi(body []byte) ([]byte, bool) {
+	input := gjson.GetBytes(body, "input")
+	if !input.Exists() || !input.IsArray() {
+		return body, false
+	}
+	arr := input.Array()
+	out := make([]string, 0, len(arr))
+	changed := false
+	for _, item := range arr {
+		switch item.Get("type").String() {
+		case "additional_tools":
+			nb := normalizeKimiAdditionalToolsItem(item)
+			if nb == "" {
+				changed = true
+			} else if nb == item.Raw {
+				out = append(out, item.Raw)
+			} else {
+				out = append(out, nb)
+				changed = true
+			}
+		case "tool_search_output":
+			t := item.Get("tools")
+			if t.IsArray() && len(t.Array()) > 0 {
+				pseudo := []byte(`{"type":"additional_tools"}`)
+				pseudo, _ = sjson.SetRawBytes(pseudo, "tools", []byte(t.Raw))
+				if r := item.Get("role"); r.Type == gjson.String && strings.TrimSpace(r.String()) != "" {
+					pseudo, _ = sjson.SetBytes(pseudo, "role", r.String())
+				}
+				nb := normalizeKimiAdditionalToolsItem(gjson.ParseBytes(pseudo))
+				if nb != "" {
+					out = append(out, nb)
+				}
+			}
+			changed = true
+		case "tool_search_call":
+			changed = true
+		default:
+			out = append(out, item.Raw)
+		}
+	}
+	if !changed {
+		return body, false
+	}
+	next, err := sjson.SetRawBytes(body, "input", []byte("["+strings.Join(out, ",")+"]"))
+	if err != nil {
+		return body, false
+	}
+	return next, true
+}
+
 // ---- response direction: function_call → custom_tool_call --------------------
 
 // callTracker remembers which translated function_call item ids belong to
@@ -957,9 +1263,10 @@ type callTracker struct {
 // fragments is at most a few bytes, and total consumption is capped, so both
 // CPU and memory are bounded regardless of patch size.
 type trackEntry struct {
-	mu     sync.Mutex
-	callID string
-	seen   time.Time
+	mu       sync.Mutex
+	callID   string
+	toolName string
+	seen     time.Time
 
 	phase    int    // decodeSearchKey → decodeSeekQuote → decodeInValue → decodeDone/decodeFailed
 	keyBuf   []byte // rolling tail while searching for the "input" key
@@ -984,7 +1291,48 @@ const (
 
 var tracker = &callTracker{entries: map[string]*trackEntry{}}
 
+func customToolAsFunctionForTool(name, description string, format gjson.Result) map[string]any {
+	out := customToolAsFunction(name, description)
+	if !format.IsObject() || !strings.EqualFold(strings.TrimSpace(format.Get("type").String()), "grammar") {
+		return out
+	}
+	syntax := strings.TrimSpace(format.Get("syntax").String())
+	definition := format.Get("definition").String()
+	if definition == "" {
+		if nested := format.Get("grammar"); nested.IsObject() {
+			if syntax == "" {
+				syntax = strings.TrimSpace(nested.Get("syntax").String())
+			}
+			definition = nested.Get("definition").String()
+		}
+	}
+	if strings.TrimSpace(definition) == "" {
+		return out
+	}
+	header := "Input grammar:"
+	if syntax != "" {
+		header = "Input grammar (" + syntax + "):"
+	}
+	guidance := "Call this tool with a JSON object whose input field matches the following grammar.\n\n" + header + "\n" + definition
+	desc, _ := out["description"].(string)
+	out["description"] = strings.TrimRight(desc, " \t\r\n") + "\n\n" + guidance
+	return out
+}
+
 func (t *callTracker) put(itemID, callID string) {
+	t.putTool(itemID, callID, "")
+}
+
+func (t *callTracker) toolName(itemID string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if e, ok := t.entries[itemID]; ok {
+		return e.toolName
+	}
+	return ""
+}
+
+func (t *callTracker) putTool(itemID, callID, toolName string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if len(t.entries) >= trackerGCTarget {
@@ -995,7 +1343,7 @@ func (t *callTracker) put(itemID, callID string) {
 			}
 		}
 	}
-	t.entries[itemID] = &trackEntry{callID: callID, seen: time.Now()}
+	t.entries[itemID] = &trackEntry{callID: callID, toolName: toolName, seen: time.Now()}
 }
 
 func (t *callTracker) lookup(itemID string) (*trackEntry, bool) {
@@ -1450,7 +1798,7 @@ func customToolNames(cfg pluginConfig, originalRequest []byte) map[string]string
 	if input := gjson.GetBytes(originalRequest, "input"); input.Exists() && input.IsArray() {
 		for _, item := range input.Array() {
 			switch item.Get("type").String() {
-			case "additional_tools", "namespace":
+			case "additional_tools", "namespace", "tool_search_output":
 				ns := strings.TrimSpace(item.Get("name").String())
 				collectBridgedToolNames(cfg, item.Get("tools"), ns, names)
 				collectBridgedToolNames(cfg, item.Get("children"), ns, names)
@@ -1603,7 +1951,7 @@ func rewriteSSEChunk(chunk []byte, names map[string]string) ([]byte, bool) {
 			name = name[i+2:]
 		}
 		callID := item.Get("call_id").String()
-		tracker.put(item.Get("id").String(), callID)
+		tracker.putTool(item.Get("id").String(), callID, name)
 		newItem := map[string]any{
 			"id":      "ctc_" + callID,
 			"type":    "custom_tool_call",
@@ -1631,7 +1979,9 @@ func rewriteSSEChunk(chunk []byte, names map[string]string) ([]byte, bool) {
 		// Best-effort stream fix for the common Grok mistake so delta concat
 		// stays close to the normalized done value. Spans that split mid-marker
 		// are still corrected on .done / output_item.done.
-		newPart = patchenv.NormalizeFragments(newPart)
+		if strings.EqualFold(tracker.toolName(itemID), "apply_patch") {
+			newPart = patchenv.NormalizeFragments(newPart)
+		}
 		payload := map[string]any{
 			"type":            "response.custom_tool_call_input.delta",
 			"sequence_number": gjson.Get(data, "sequence_number").Int(),
@@ -1653,7 +2003,7 @@ func rewriteSSEChunk(chunk []byte, names map[string]string) ([]byte, bool) {
 			"sequence_number": gjson.Get(data, "sequence_number").Int(),
 			"item_id":         "ctc_" + callID,
 			"output_index":    gjson.Get(data, "output_index").Int(),
-			"input":           unwrapCustomToolInput(gjson.Get(data, "arguments").String()),
+			"input":           unwrapCustomToolInputForTool(gjson.Get(data, "arguments").String(), tracker.toolName(itemID)),
 		}
 		rawPayload, _ := json.Marshal(payload)
 		return assembleSSEData("response.custom_tool_call_input.done", string(rawPayload), suffix, chunk), true
@@ -1677,7 +2027,7 @@ func rewriteSSEChunk(chunk []byte, names map[string]string) ([]byte, bool) {
 			"id":      "ctc_" + callID,
 			"type":    "custom_tool_call",
 			"status":  "completed",
-			"input":   unwrapCustomToolInput(item.Get("arguments").String()),
+			"input":   unwrapCustomToolInputForTool(item.Get("arguments").String(), name),
 			"call_id": callID,
 			"name":    name,
 		}
@@ -1760,7 +2110,7 @@ func rewriteOutputArray(doc, path string, names map[string]string) (string, bool
 			"id":      "ctc_" + callID,
 			"type":    "custom_tool_call",
 			"status":  status,
-			"input":   unwrapCustomToolInput(item.Get("arguments").String()),
+			"input":   unwrapCustomToolInputForTool(item.Get("arguments").String(), name),
 			"call_id": callID,
 			"name":    name,
 		}
@@ -1782,7 +2132,19 @@ func rewriteOutputArray(doc, path string, names map[string]string) (string, bool
 // arguments are {"input": "<raw payload>"}; unwrap to the raw string.
 // apply_patch envelopes are normalized so Codex client verification accepts
 // common model mistakes (trailing "***" on Begin/End lines).
+func unwrapCustomToolInputForTool(arguments, localName string) string {
+	raw := unwrapRawCustomToolInput(arguments)
+	if strings.EqualFold(localName, "apply_patch") {
+		return patchenv.Normalize(raw)
+	}
+	return raw
+}
+
 func unwrapCustomToolInput(arguments string) string {
+	return patchenv.Normalize(unwrapRawCustomToolInput(arguments))
+}
+
+func unwrapRawCustomToolInput(arguments string) string {
 	raw := arguments
 	if v := gjson.Get(arguments, "input"); v.Exists() {
 		if v.Type == gjson.String {
@@ -1791,7 +2153,7 @@ func unwrapCustomToolInput(arguments string) string {
 			raw = v.Raw
 		}
 	}
-	return patchenv.Normalize(raw)
+	return raw
 }
 
 // ---- envelope helpers --------------------------------------------------------

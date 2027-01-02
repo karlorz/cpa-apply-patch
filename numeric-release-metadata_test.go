@@ -17,7 +17,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 	if !numericTrainPattern.MatchString(pluginVersion) {
 		t.Fatalf("pluginVersion = %q, want numeric suffix train M.m.p-N", pluginVersion)
 	}
-	const expectedVersion = "0.4.4-12"
+	const expectedVersion = "0.4.4-13"
 	if pluginVersion != expectedVersion {
 		t.Fatalf("pluginVersion = %q, want %q", pluginVersion, expectedVersion)
 	}
@@ -51,7 +51,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 	memberName := "cpa-apply-patch-v" + pluginVersion + ".so"
 	zipName := "cpa-apply-patch_" + pluginVersion + "_linux_arm64.zip"
 	tagName := "v" + pluginVersion
-	if tagName != "v0.4.4-12" || zipName != "cpa-apply-patch_0.4.4-12_linux_arm64.zip" || memberName != "cpa-apply-patch-v0.4.4-12.so" {
+	if tagName != "v0.4.4-13" || zipName != "cpa-apply-patch_0.4.4-13_linux_arm64.zip" || memberName != "cpa-apply-patch-v0.4.4-13.so" {
 		t.Fatalf("unexpected release names: tag=%s zip=%s member=%s", tagName, zipName, memberName)
 	}
 
@@ -181,7 +181,7 @@ func TestNumericReleaseMetadataAlignment(t *testing.T) {
 		"go test -tags cpa_fakewire_harness",
 		"CGO_ENABLED=1",
 		"CPA_KTD_CANDIDATE_SO=",
-		"candidate/dist/cpa-apply-patch-v0.4.4-12.so",
+		"candidate/dist/cpa-apply-patch-v0.4.4-13.so",
 		"^TestKAPKTD(ToolDedupEquivalentFinalWire|ToolDedupStreamFinalWireAndRestore|ToolDedupConflictZeroUpstreamAndNoRetry|ToolDedupStrictUnsafePrecedence)$",
 		"TestKAPKTDToolDedupEquivalentFinalWire",
 		"TestKAPKTDToolDedupStreamFinalWireAndRestore",
